@@ -1,31 +1,126 @@
 rules_version = '2';
+// Splendid Remastered - Firestore security rules.
+// Paste into Firebase console > Firestore Database > Rules and press Publish (or deploy with the Firebase CLI).
+// No composite indexes are needed: every query uses one equality / array-contains filter or one orderBy.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Player profiles: anyone signed in can read (leaderboard), only the owner can write.
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    // ---------- player profiles, stats and purse ----------
+    // Anyone signed in can read (leaderboards, profiles, friend search); only the owner writes.
+    // Stats are written by the player's own browser, as in the original game.
     match /splendid_users/{uid} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == uid;
+      allow read: if signedIn();
+      allow write: if signedIn() && me() == uid;
+
+      // Saved games (solitaire deals, Modern games against the bots): owner only.
+      match /saves/{sid} {
+        allow read, write: if signedIn() && me() == uid;
+      }
+
+      // Chess / checkers match history: readable on profiles, written by the owner.
+      match /games/{gid} {
+        allow read: if signedIn();
+        allow write: if signedIn() && me() == uid;
+      }
     }
 
-    // Battle rooms (document id is the 4-letter code).
+    // ---------- Splendid (Original) battle rooms ----------
     match /splendid_rooms/{code} {
-      allow read: if request.auth != null;
+      allow read: if signedIn();
 
       // Only the host can create a room under their own uid.
-      allow create: if request.auth != null
-        && request.resource.data.host.uid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.host.uid == me();
 
       // The host and guest can update; a stranger can only take the empty guest seat of an open room.
-      allow update: if request.auth != null && (
-        resource.data.host.uid == request.auth.uid
-        || (resource.data.guest != null && resource.data.guest.uid == request.auth.uid)
+      allow update: if signedIn() && (
+        resource.data.host.uid == me()
+        || (resource.data.guest != null && resource.data.guest.uid == me())
         || (resource.data.status == 'open'
             && resource.data.guest == null
-            && request.resource.data.guest.uid == request.auth.uid)
+            && request.resource.data.guest.uid == me())
       );
 
-      allow delete: if request.auth != null && resource.data.host.uid == request.auth.uid;
+      allow delete: if signedIn() && resource.data.host.uid == me();
+    }
+
+    // ---------- game tables (chess, checkers, hold'em, Modern games) ----------
+    // uids = the human players seated at the table; host = the player whose browser runs the game.
+    match /splendid_tables/{code} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.resource.data.host == me()
+        && me() in request.resource.data.uids;
+
+      allow update: if signedIn() && request.resource.data.host == resource.data.host && (
+        // the host runs the table
+        resource.data.host == me()
+        // seated players send moves, heartbeats, draw / rematch offers, or leave (never add anyone else)
+        || (me() in resource.data.uids && request.resource.data.uids.hasOnly(resource.data.uids))
+        // anyone can take an open seat at a table that has not started
+        || (resource.data.status == 'lobby'
+            && !(me() in resource.data.uids)
+            && me() in request.resource.data.uids
+            && request.resource.data.uids.hasAll(resource.data.uids)
+            && request.resource.data.uids.size() == resource.data.uids.size() + 1
+            && request.resource.data.players.size() <= resource.data.get('max', 2)
+            && changed().hasOnly(['players', 'uids', 'beat']))
+      );
+
+      allow delete: if signedIn() && resource.data.host == me();
+
+      // Private views: each player reads only their own (their cards); the host writes them all.
+      // The '_host' view holds the full game state, so only the host can read it.
+      match /views/{vid} {
+        allow read: if signedIn() && (vid == me()
+          || get(/databases/$(database)/documents/splendid_tables/$(code)).data.host == me());
+        allow write: if signedIn()
+          && get(/databases/$(database)/documents/splendid_tables/$(code)).data.host == me();
+      }
+    }
+
+    // ---------- matchmaking queue (document id = the waiting player's uid) ----------
+    match /splendid_queue/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && me() == uid && request.resource.data.uid == uid;
+      // the owner refreshes their entry; another player may only claim it once, by writing the room code
+      allow update: if signedIn() && (me() == uid
+        || (resource.data.room == null && changed().hasOnly(['room'])));
+      allow delete: if signedIn() && me() == uid;
+    }
+
+    // ---------- game invites between friends ----------
+    match /splendid_invites/{id} {
+      allow read, delete: if signedIn() && (resource.data.to == me() || resource.data.from == me());
+      allow create: if signedIn() && request.resource.data.from == me();
+      allow update: if signedIn() && (resource.data.to == me() || resource.data.from == me())
+        && request.resource.data.from == resource.data.from
+        && request.resource.data.to == resource.data.to;
+    }
+
+    // ---------- friendships (document id = the two uids, sorted, joined by '_') ----------
+    match /splendid_friends/{fid} {
+      allow read, delete: if signedIn() && me() in resource.data.users;
+
+      allow create: if signedIn()
+        && request.resource.data.from == me()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.users.size() == 2
+        && me() in request.resource.data.users
+        && (fid == request.resource.data.users[0] + '_' + request.resource.data.users[1]
+            || fid == request.resource.data.users[1] + '_' + request.resource.data.users[0]);
+
+      // either friend can update; only the one who received the request can accept it
+      allow update: if signedIn() && me() in resource.data.users
+        && request.resource.data.users.size() == 2
+        && request.resource.data.users.hasAll(resource.data.users)
+        && (request.resource.data.status != 'accepted'
+            || resource.data.status == 'accepted'
+            || resource.data.from != me());
     }
   }
 }
