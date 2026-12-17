@@ -12,16 +12,19 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn();
       allow create: if request.auth.uid == uid
-        && d().keys().hasOnly(['username','depth','score','played','best','at'])
+        && d().keys().hasOnly(['username','depth','score','played','best','at','streak','bestStreak','lastDay'])
         && d().username is string && d().username.matches('^[A-Za-z0-9_]{3,16}$')
         && d().depth == 0 && d().score == 0 && d().played == 0;
       // one dig at a time: depth/score only go up by at most one dig's worth
       allow update: if request.auth.uid == uid
-        && d().diff(resource.data).affectedKeys().hasOnly(['depth','score','played','best'])
+        && d().diff(resource.data).affectedKeys().hasOnly(['depth','score','played','best','streak','bestStreak','lastDay'])
         && d().depth - resource.data.depth >= 0 && d().depth - resource.data.depth <= 10500
         && d().score - resource.data.score >= 0 && d().score - resource.data.score <= 840
         && d().played == resource.data.played + 1
-        && (!('best' in d().keys()) || (d().best <= 840 && d().best >= resource.data.get('best', 0)));
+        && (!('best' in d().keys()) || (d().best <= 840 && d().best >= resource.data.get('best', 0)))
+        && (!('streak' in d().keys()) || (d().streak >= 1 && d().streak <= resource.data.get('streak', 0) + 1))
+        && (!('bestStreak' in d().keys()) || (d().bestStreak >= resource.data.get('bestStreak', 0) && d().bestStreak <= 3650))
+        && (!('lastDay' in d().keys()) || (d().lastDay is string && d().lastDay.size() == 10));
 
       // Questions this account has already played (so they are not served again)
       match /seen/{qid} {

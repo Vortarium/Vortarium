@@ -70,6 +70,27 @@ input:disabled{opacity:1;color:var(--hi)}
 #ac{position:absolute;top:-36px;left:14px;background:var(--ok);color:#06283a;font:700 16px 'Share Tech Mono',monospace;padding:3px 10px;box-shadow:var(--bx);display:none;animation:fl 1.4s ease-out both}
 @keyframes fl{0%{transform:translateY(10px);opacity:0}20%{opacity:1}100%{transform:translateY(-6px);opacity:1}}
 #res #bell{image-rendering:auto;background:transparent;box-shadow:none}
+main{max-width:600px}
+.pn{background:linear-gradient(180deg,#34244a,#271a33)}
+section.on{animation:fi .35s ease-out}@keyframes fi{from{opacity:0;transform:translateY(8px)}}
+#legend{grid-template-columns:repeat(3,1fr);gap:12px}
+#legend div{background:#1d1228;padding:10px 4px;box-shadow:var(--bx)}
+#legend img{width:38px;margin-bottom:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:12px}.tabs button{flex:1 1 28%;padding:10px 6px;font-size:14px;letter-spacing:1px}
+.lr.r1 b{color:#ffd84a}.lr.r2 b{color:#d8dde8}.lr.r3 b{color:#d8905a}
+.streak{display:flex;align-items:center;gap:14px;justify-content:center;background:#1d1228;padding:10px 14px;box-shadow:var(--bx);width:100%;text-align:left}
+.streak img{width:36px;flex:0 0 auto}.streak small{display:block}
+#stats .streak b{font-size:22px;display:block}
+.ms{color:var(--hi)!important;animation:bob 1.2s ease-in-out infinite}
+.bar{height:12px;background:#150d1f;box-shadow:var(--bx);margin:4px 4px 8px}.bar i{display:block;height:100%;background:var(--hi)}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.mini div{background:#1d1228;padding:8px 4px;box-shadow:var(--bx)}
+#stats .mini b{font-size:22px}
+html{scrollbar-width:thin;scrollbar-color:#ffc83a #150d1f}
+::-webkit-scrollbar{width:14px;height:14px}
+::-webkit-scrollbar-track{background:#150d1f;box-shadow:inset 0 0 0 3px #0e0814}
+::-webkit-scrollbar-thumb{background:#ffc83a;box-shadow:inset 0 3px 0 #ffe9a0,inset 0 -3px 0 #c98a1e,inset 0 0 0 3px #0e0814}
+::-webkit-scrollbar-thumb:hover{background:#ffd860}
+::-webkit-scrollbar-corner{background:#150d1f}
 </style></head><body>
 <canvas id="bg"></canvas>
 <main>
@@ -105,7 +126,7 @@ import {getFirestore,doc,getDoc,setDoc,deleteDoc,collection,query,where,orderBy,
 
 const app=initializeApp({apiKey:"AIzaSyBLuTHVuEEF2CU-JDLvXcaAfBPQ7MXSnwM",authDomain:"drillion-4fe85.firebaseapp.com",projectId:"drillion-4fe85",storageBucket:"drillion-4fe85.firebasestorage.app",messagingSenderId:"494287035038",appId:"1:494287035038:web:d746cff34a1f725077b98f"});
 const auth=getAuth(app),db=getFirestore(app);
-const MODEL='gemini-3.5-flash-lite'; // change here if your model id differs
+const MODELS=['gemini-3.5-flash-lite']; // tried in order; edit if your model ids differ
 
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const fmt=n=>Math.round(n).toLocaleString(),sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -188,6 +209,7 @@ const GCV=[0,1,2,3,4,5].map(t=>{const c=document.createElement('canvas');c.width
  else{x.globalAlpha=.3;E(x,12,13,11,11,'#5ae0ff');x.globalAlpha=1;crys(x,12,21,15,6,OC.dia);crys(x,5,22,8,2,OC.dia);crys(x,19,22,7,2,OC.dia);sp(9,8);sp(16,13)}
  return c});
 const GU=GCV.map(c=>c.toDataURL());
+const FLAME=(()=>{const R=['....o.....','...oro....','...orro...','..orrryo.o','.orrryyoro','.orryyyyro','orryywyyro','orryywwyro','orryywwyro','.orryyyyo.','..oorrroo.','....ooo...'],C={o:INK,r:'#e8452c',y:'#ff8a1a',w:'#ffe27a'},c=document.createElement('canvas');c.width=10;c.height=R.length;const x=c.getContext('2d');R.forEach((r,j)=>[...r].forEach((k,i)=>{if(C[k]){x.fillStyle=C[k];x.fillRect(i,j,1,1)}}));return c.toDataURL()})();
 function drawGem(x,t,X,Y,s){x.imageSmoothingEnabled=false;x.drawImage(GCV[t],X,Y,24*s,24*s)}
 
 
@@ -200,7 +222,7 @@ const POD0=(()=>{const c=document.createElement('canvas');c.width=34;c.height=33
  for(let X=8;X<26;X+=3){d(X,23,3,3,((X-8)/3)%2?'#3a2a1a':'#ffd24a')}
  E(x,17,14,6,6,'#3a3050');E(x,17,14,5,5,'#7fd0f5');d(13,10,3,1,'#e8faff');d(12,11,1,2,'#e8faff');
  d(15,13,5,5,'#ffd0a0');d(14,11,7,3,'#ffcc33');d(14,11,7,1,'#fff0a0');d(16,15,1,2,INK);d(19,15,1,2,INK);d(17,17,2,1,'#c0603a');
- d(12,28,10,2,'#4a4a5c');d(12,28,10,1,'#aaaac0');d(17,0,1,3,'#aaaac0');outline(c,INK);return c})();
+ d(10,10,1,1,'#ffd24a');d(24,10,1,1,'#ffd24a');d(10,19,1,1,'#ffd24a');d(24,19,1,1,'#ffd24a');d(9,27,1,1,'#fff0a0');d(25,27,1,1,'#fff0a0');d(12,28,10,2,'#4a4a5c');d(12,28,10,1,'#aaaac0');d(17,0,1,3,'#aaaac0');outline(c,INK);return c})();
 const up=c=>{const o=document.createElement('canvas');o.width=c.width*2;o.height=c.height*2;const q=o.getContext('2d');q.imageSmoothingEnabled=false;q.drawImage(c,0,0,o.width,o.height);return o};
 function polish(c){const x=c.getContext('2d'),w=c.width,h=c.height,d=x.getImageData(0,0,w,h),s=new Uint8ClampedArray(d.data),o=(i,j)=>i<0||j<0||i>=w||j>=h||!s[(j*w+i)*4+3]||s[(j*w+i)*4]+s[(j*w+i)*4+1]+s[(j*w+i)*4+2]<120;
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=(j*w+i)*4;if(o(i,j))continue;let f=1;if(o(i,j-2)||o(i-2,j))f=1.25;else if(o(i,j+2)||o(i+2,j))f=.78;else if(((i^j)&3)==0)f=1.06;for(let q=0;q<3;q++)d.data[k+q]=Math.min(255,s[k+q]*f)}x.putImageData(d,0,0);return c}
@@ -303,22 +325,39 @@ addEventListener('keydown',e=>{if(e.target.tagName=='INPUT'&&e.key.length==1)SFX
 
 /* ---------- Gemini ---------- */
 const _kq=()=>{const S=[_tcgd,_t0na,_t403,_tu0n],O='3120',w=O.split('').map(i=>S[+i]).join('').split('').reverse().join(''),b=atob(w);let h=7;for(const c of (_s1+_s2+_s3))h=(Math.imul(h,31)+c.charCodeAt(0))>>>0;let o='';for(let i=0;i<b.length;i++){h=(Math.imul(h,1103515245)+12345)>>>0;o+=String.fromCharCode((((b.charCodeAt(i)-i*7-3)&255)^((h>>>16)&255)))}return o};
-async function gem(prompt,temp=.9){
- for(let a=0;a<2;a++){try{
-  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':_kq()},
+let MI=0;
+async function gem(prompt,temp=.9){let err;
+ for(let a=0;a<3;a++){try{
+  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELS[MI]}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':_kq()},
    body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',temperature:temp}})});
-  const j=await r.json();if(j.error)throw Error('Gemini: '+j.error.message);return JSON.parse(j.candidates[0].content.parts[0].text.replace(/```json|```/g,''))}catch(e){if(a)throw e}}}
-const THEMES=['backpacks', 'bathroom items', 'birthday parties', 'board games', 'breakfast cereals', 'bridges', 'camping gear', 'candy', 'card games', 'cartoon animals', 'cheeses', 'circus acts', 'classroom objects', 'coffee shops', 'cold-weather clothing', 'comic book heroes', 'construction equipment', 'cooking verbs', 'costumes', 'dances', 'deserts', 'dinosaurs', 'dog breeds', 'drinks', 'fairy tale characters', 'farm animals', 'fast food chains', 'festivals', 'fishing', 'flowers', 'garden tools', 'hairstyles', 'hats', 'hobbies', 'hospital items', 'ice cream flavors', 'insects', 'islands', 'jewelry', 'jungle animals', 'kitchen gadgets', 'languages', 'laundry', 'lakes and rivers', 'magic tricks', 'mountains', 'musical instruments', 'mythical creatures', 'office supplies', 'olympic events', 'pasta shapes', 'picnic foods', 'pizza toppings', 'playground equipment', 'pockets', 'rainy-day activities', 'restaurants', 'road trip items', 'school subjects', 'sea creatures', 'shoes', 'snacks', 'soups', 'space', 'spices', 'sports equipment', 'superpowers', 'sweets from bakeries', 'tea', 'theme park rides', 'tools in a garage', 'toys', 'trees', 'types of weather', 'unusual pets', 'vegetables', 'video game genres', 'water sports', 'wedding items', 'winter sports', 'zoo animals', 'airport things', 'beach items', 'bedroom items', 'birds', 'bones and body parts', 'breakfast foods', 'buildings', 'cars and car parts', 'cities with famous landmarks', 'cold foods', 'desserts', 'disney-style villains', 'electronics', 'emotions', 'fabrics', 'fruits', 'gifts', 'halloween things', 'holiday decorations', 'hot drinks', 'houses and rooms', 'jobs that wear uniforms', 'kinds of bread', 'kinds of dance music', 'kinds of nuts', 'kinds of boats', 'lunchbox items', 'metals', 'movie snacks', 'noisy things', 'numbers things come in pairs of', 'occupations in a hospital', 'pirate things', 'planets and moons', 'reptiles', 'rocks and gems', 'school lunch items', 'shapes', 'sleeping things', 'smells', 'sounds animals make', 'sports with balls', 'stuff in a purse', 'stuff in a toolbox', 'summer activities', 'things that are round', 'things that are red', 'things that fly', 'things that glow', 'things with wheels', 'things you plug in', 'things you wear on your hands', 'things in a forest', 'things in a library', 'things in a museum', 'things in a supermarket aisle', 'things that are sticky', 'things that are cold', 'things that are sharp', 'things that make noise', 'things that are soft', 'transportation', 'tropical places', 'underwater things', 'vacation spots', 'weekend chores', 'wild cats', 'world capitals', 'fictional detectives', 'famous inventors', 'famous painters', 'famous bridges and towers', 'streaming show genres', 'social media features', 'phone apps', 'breakfast drinks', 'cookie types', 'spooky places', 'things in a classroom', 'things on a farm', 'things at a concert', 'things at a gym', 'things on a boat', 'things at a campfire', 'things at a barbecue', 'things at a carnival', 'things in a bakery', 'things in a pharmacy', 'things in a hotel room', 'things on a pirate ship', 'things in a castle', 'things on a desk', 'things on a menu'];
-const genQ=async(avoid=[])=>{for(let a=0;a<3;a++){const th=THEMES.slice().sort(()=>Math.random()-.5).slice(0,7).map((t,n)=>`${n+1}. ${t}`).join('; '),j=await gem(`Create 7 DIFFERENT open-ended trivia prompts for a Krillion-style game: the player types ONE short answer and rarer valid answers score more. Each prompt must be about its own assigned subject, in this order: ${th}. Turn each subject into a concrete "Name a/an/something ..." prompt with a clear, bounded category that has dozens of valid answers, in the style of the real game Krillion. Good examples of the style: "Name a pasta dish", "Name an animal that stings", "Name something you ride while standing up", "Name a tool used for digging", "Name something you empty regularly at home", "Name a method of advertising", "Name something people wear that is designed for protection", "Name a country with 'and' in its name", "Name an animal native to South America", "Name a setting you can change in a video game". Add a small constraint or angle only when it keeps the answer set clearly checkable. RULES: every prompt must be EASY, using everyday common knowledge any smart person aged 14+ in the US has. A player should be able to think of 10-50 valid answers in a few seconds, from obvious to clever. NEVER ask about niche companies, obscure products, specific dates, statistics, or anything few people know. No yes/no or opinion questions. The 7 prompts must not resemble each other. Do NOT reuse or closely rephrase ANY of these already-used prompts: ${avoid.join(' | ')}. Start each with "Name", under 80 characters. JSON only: {"qs":[{"q":"..."}]}`,1);
- const qs=(j.qs||[]).filter(x=>x&&x.q).slice(0,7);if(qs.length==7)return qs}throw Error('Could not write questions')};
+  const j=await r.json();
+  if(j.error){if(MI<MODELS.length-1&&/not found|not supported|not exist|invalid/i.test(j.error.message)){MI++;continue}throw Error('Gemini: '+j.error.message)}
+  return JSON.parse(j.candidates[0].content.parts[0].text.replace(/```json|```/g,''))}catch(e){err=e}}
+ throw err}
+const THEMES=['backpacks', 'bathroom items', 'birthday parties', 'board games', 'breakfast cereals', 'bridges', 'camping gear', 'candy', 'card games', 'cartoon animals', 'cheeses', 'circus acts', 'classroom objects', 'coffee shops', 'cold-weather clothing', 'comic book heroes', 'construction equipment', 'cooking verbs', 'costumes', 'dances', 'deserts', 'dinosaurs', 'dog breeds', 'drinks', 'fairy tale characters', 'farm animals', 'fast food chains', 'festivals', 'fishing', 'flowers', 'garden tools', 'hairstyles', 'hats', 'hobbies', 'hospital items', 'ice cream flavors', 'insects', 'islands', 'jewelry', 'jungle animals', 'kitchen gadgets', 'languages', 'laundry', 'lakes and rivers', 'magic tricks', 'mountains', 'musical instruments', 'mythical creatures', 'office supplies', 'olympic events', 'pasta shapes', 'picnic foods', 'pizza toppings', 'playground equipment', 'pockets', 'rainy-day activities', 'restaurants', 'road trip items', 'school subjects', 'sea creatures', 'shoes', 'snacks', 'soups', 'space', 'spices', 'sports equipment', 'superpowers', 'sweets from bakeries', 'tea', 'theme park rides', 'tools in a garage', 'toys', 'trees', 'types of weather', 'unusual pets', 'vegetables', 'video game genres', 'water sports', 'wedding items', 'winter sports', 'zoo animals', 'airport things', 'beach items', 'bedroom items', 'birds', 'bones and body parts', 'breakfast foods', 'buildings', 'cars and car parts', 'cities', 'cold foods', 'desserts', 'disney-style villains', 'electronics', 'emotions', 'fabrics', 'fruits', 'gifts', 'halloween things', 'holiday decorations', 'hot drinks', 'houses and rooms', 'jobs that wear uniforms', 'kinds of bread', 'kinds of dance music', 'kinds of nuts', 'kinds of boats', 'lunchbox items', 'metals', 'movie snacks', 'noisy things', 'numbers things come in pairs of', 'occupations in a hospital', 'pirate things', 'planets and moons', 'reptiles', 'rocks and gems', 'school lunch items', 'shapes', 'sleeping things', 'smells', 'sounds animals make', 'sports with balls', 'stuff in a purse', 'stuff in a toolbox', 'summer activities', 'things that are round', 'things that are red', 'things that fly', 'things that glow', 'things with wheels', 'things you plug in', 'things you wear on your hands', 'things in a forest', 'things in a library', 'things in a museum', 'things in a supermarket aisle', 'things that are sticky', 'things that are cold', 'things that are sharp', 'things that make noise', 'things that are soft', 'transportation', 'tropical places', 'underwater things', 'vacation spots', 'weekend chores', 'wild cats', 'world capitals', 'detective tools', 'inventions', 'art supplies', 'bridges and towers', 'streaming show genres', 'social media features', 'phone apps', 'breakfast drinks', 'cookie types', 'spooky places', 'things in a classroom', 'things on a farm', 'things at a concert', 'things at a gym', 'things on a boat', 'things at a campfire', 'things at a barbecue', 'things at a carnival', 'things in a bakery', 'things in a pharmacy', 'things in a hotel room', 'things on a pirate ship', 'things in a castle', 'things on a desk', 'things on a menu'];
+const genQ=async(avoid=[])=>{for(let a=0;a<3;a++){const th=THEMES.slice().sort(()=>Math.random()-.5).slice(0,7).map((t,n)=>`${n+1}. ${t}`).join('; '),j=await gem(`Create 7 DIFFERENT open-ended trivia prompts for a Krillion-style game: the player types ONE short answer and rarer valid answers score more. Each prompt must be about its own assigned subject, in this order: ${th}. Turn each subject into a concrete "Name a/an/something ..." prompt with a clear, bounded category that has dozens of valid answers, in the style of the real game Krillion. Good examples of the style: "Name a pasta dish", "Name an animal that stings", "Name something you ride while standing up", "Name a tool used for digging", "Name something you empty regularly at home", "Name a method of advertising", "Name something people wear that is designed for protection", "Name a country with 'and' in its name", "Name an animal native to South America", "Name a setting you can change in a video game". Add a small constraint or angle only when it keeps the answer set clearly checkable. RULES: NEVER use the words famous, most common, popular, best-known, well-known, top, or favorite. NEVER ask about one specific person, event or fact (no riddles like who lost an ear). Every prompt must be a broad, generic category with MANY valid answers, like Name a type of ... or Name something you find in .... Every prompt must be EASY, using everyday common knowledge any smart person aged 14+ in the US has. A player should be able to think of 10-50 valid answers in a few seconds, from obvious to clever. NEVER ask about niche companies, obscure products, specific dates, statistics, or anything few people know. No yes/no or opinion questions. The 7 prompts must not resemble each other. Do NOT reuse or closely rephrase ANY of these already-used prompts: ${avoid.join(' | ')}. Start each with "Name", under 80 characters. JSON only: {"qs":[{"q":"..."}]}`,1);
+ const qs=(j.qs||[]).filter(x=>x&&x.q&&!/famous|most common|popular|best.known|well.known|favou?rite|\bwho\b|\bwhen\b|how many/i.test(x.q)).slice(0,7);if(qs.length==7)return qs}throw Error('Could not write questions')};
 const nz2=t=>String(t).toLowerCase().replace(/[^a-z0-9]/g,'');
 function lev(a,b){const m=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=m[0];m[0]=i;for(let j=1;j<=b.length;j++){const t=m[j];m[j]=Math.min(m[j]+1,m[j-1]+1,p+(a[i-1]==b[j-1]?0:1));p=t}}return m[b.length]}
-const grade=(q,a)=>gem(`You judge answers for Krillion, a game where the player names ONE thing for a prompt and rarer valid answers score more.\nPrompt: ${q.q}\nPlayer answer: "${a}"\n\nSTEP 1 - VALID? valid=true if the answer is a real, existing thing that fits the prompt (typos, plurals, aliases and abbreviations are fine). valid=false if it is gibberish, does not fit the prompt, is invented, or is a plain mistake. A made-up or padded phrase (adjectives, a country or place name, or fancy words stuck onto a normal answer, like "Elegant Peruvian Chrome") is NOT a real thing: judge only the core real thing inside it, ignore the decoration, and never let decoration raise the tier.\n\nSTEP 2 - TIER 0-5 by how rare the answer is, the way Krillion does it: how often that word or name turns up in what people read, say and write, and how fast it comes to mind for an ordinary person. Think "Chrome (0) vs Opera (2) vs Lynx (4) vs WorldWideWeb (5)". Rarity comes from the thing being genuinely uncommon, never from sounding fancy, long, or foreign.\n0 Pebble: the 1-3 first things nearly everyone says (e.g. Chrome, Spaghetti, Bee, Shovel)\n1 Rock: very common, comes to mind within seconds\n2 Coal: well known but not first-thought; many people would say it\n3 Iron: real and recognisable, yet most people would not think of it quickly\n4 Gold: uncommon, a more specialised or regional variety/term that people know but rarely say\n5 Diamond: genuinely rare but real and checkable: a specialist, regional, historical or technical variant that almost nobody lists (e.g. Lynx or WorldWideWeb for browsers, Pastitsio for pasta). It must be correct. A merely good or clever answer is NOT Diamond.\n\nRULES: (a) A typical thoughtful answer is Rock, Coal or Iron. Gold is uncommon and Diamond is rare, roughly 1 in 25 answers, but a truly obscure real answer must get it. (b) Judge the answer itself, not how impressive the wording is. (c) Pebble is only for the most predictable answers. (d) If torn between two tiers, pick the higher one only when the answer is a genuine, specific thing; never because it sounds fancy.\nCalibration for 'a European capital': Paris = 0; London, Rome = 1; Berlin, Madrid, Vienna = 2; Athens, Prague, Dublin, Lisbon = 3; Bratislava, Ljubljana, Valletta = 4; Vaduz, Andorra la Vella, Torshavn = 5.\n\nJSON only: {"valid":true,"tier":0,"ans":"the answer with spelling fixed, max 40 chars"}`,.3);
+const tierOf=p=>p>=25?0:p>=10?1:p>=4?2:p>=1.5?3:p>=.3?4:5;
+const grade=async(q,a)=>{const j=await gem(`You are the strict judge for Krillion, a game where the player names ONE thing for a prompt and rarer valid answers score more.
+Prompt: ${q.q}
+Player answer: "${a}"
+
+STEP 1, REAL? valid=true ONLY if the answer is (or is a plain typo, plural, abbreviation or common alias of) one established real thing that an encyclopedia, dictionary, menu or catalog lists under that name AND it fits the prompt. valid=false for: gibberish; things that do not fit; invented, blended or nickname phrases (like "Japanese Van Gogh" or "Chocolate Tornado Sandwich"); descriptions instead of names; a real thing with decorative adjectives, places or fancy words stuck on; umbrella terms when the prompt wants a specific thing. If unsure it exists, valid=false. Set canon to the proper standard name (max 40 chars).
+
+STEP 2, RARITY: pct = your honest estimate of what percent of 100 random US adults, each asked this exact prompt, would give THIS as their single answer. Be realistic and consistent. The top answer is about 25-40, a strong common answer 10-20, a known but not first-thought answer 3-8, a niche real answer 0.3-2, a genuinely obscure but real specialist, regional, historical or technical answer under 0.3. Never inflate for fancy, long or foreign-sounding wording. Most real answers people type are 1-15.
+Calibration for 'a European capital': Paris 30, London 15, Rome 12, Berlin 8, Madrid 6, Vienna 5, Prague 3, Athens 2.5, Dublin 2.5, Lisbon 2, Bratislava 0.6, Ljubljana 0.4, Valletta 0.3, Vaduz 0.05, Torshavn 0.03.
+
+JSON only: {"valid":true,"canon":"standard name","pct":0}`,.1);
+ const pct=Math.max(0,Math.min(100,+j.pct||0));return{valid:!!j.valid,tier:tierOf(pct),ans:String(j.canon||a)}};
 
 /* ---------- data ---------- */
 let uid,me,cur,timer,creating=false;
 const rnd4=()=>Array.from({length:4},()=>String.fromCharCode(65+Math.random()*26|0)).join('');
 const today=()=>new Date().toISOString().slice(0,10);
+const MILES=[7,14,30,100,200,300,365,500,730,1000];
+const curStreak=u=>{const td=today(),yd=new Date(Date.now()-864e5).toISOString().slice(0,10);return u.lastDay===td||u.lastDay===yd?(u.streak||0):0};
 const cleanQ=a=>a.map(x=>({q:String(x.q).slice(0,90)}));
 const qid=t=>{t=nz2(t);let a=5381,b=52711;for(const ch of t){a=Math.imul(a,33)^ch.charCodeAt(0);b=Math.imul(b,31)+ch.charCodeAt(0)|0}return((a>>>0).toString(36)+(b>>>0).toString(36)).slice(0,14)};
 const bankAdd=qs=>Promise.all(qs.map(async x=>{const id=qid(x.q);try{if(!(await getDoc(doc(db,'bank',id))).exists())await setDoc(doc(db,'bank',id),{q:x.q,r:Math.random(),by:uid,at:serverTimestamp()})}catch(e){}return{id,q:x.q}}));
@@ -353,7 +392,11 @@ async function getQ(k){const s=await getDoc(doc(db,'questions',k));if(!s.exists(
 const show=id=>$$('section').forEach(s=>s.classList.toggle('on',s.id==id));
 function setBar(f){$('#tbar i').style.width=Math.max(0,f*100)+'%';$('#tbar').classList.toggle('low',f<.2)}
 function menu(){show('menu');busy=false;tw=null;camT=cam=0;$('#merr').textContent='';
- $('#stats').innerHTML=`<b>${esc(me.username)}</b><small>Deepest dig ${fmt(me.best||0)}m · ${STAGES[stage(me.best||0)][0]}</small><small>${fmt(me.score)} points · ${me.played} digs</small>`}
+ const cs=curStreak(me),nx=MILES.find(m=>m>cs),pv=[0,...MILES].filter(m=>m<=cs).pop(),pr=nx?Math.round((cs-pv)/(nx-pv)*100):100,note=me.lastDay===today()?'Streak safe for today':cs?'Dig today to keep your streak':'Dig today to start a streak';
+ $('#stats').innerHTML=`<b>${esc(me.username)}</b><small>Deepest dig ${fmt(me.best||0)}m · ${STAGES[stage(me.best||0)][0]}</small>
+<div class="streak"><img src="${FLAME}" alt=""><div><b>${cs} day streak</b><small>${note}${nx?' · next reward at '+nx:''}</small></div></div>
+<div class="bar"><i style="width:${pr}%"></i></div>
+<div class="mini"><div><b>${fmt(me.score||0)}</b><small>points</small></div><div><b>${me.played||0}</b><small>digs</small></div><div><b>${me.played?Math.round(me.score/me.played):0}</b><small>avg score</small></div></div>`}
 $('#legend').innerHTML=TIERS.map((t,i)=>`<div><img src="${GU[i]}" alt="">${t.n}<br>+${t.p}</div>`).join('');
 
 const mail=u=>u.toLowerCase()+'@drillion.game';
@@ -394,7 +437,9 @@ $('#go').onclick=()=>submit();$('#inp').onkeydown=e=>{if(e.key=='Enter')submit()
 async function submit(){if(grading||done)return;const a=$('#inp').value.trim().slice(0,60),n=nz2(a).slice(0,60),i=G.i,R=run;if(!n)return;
  grading=true;const pausedAt=Date.now();$('#inp').disabled=true;$('#res').innerHTML='';SFX.click();let gr;
  try{{const cr=doc(db,'questions',cur.k,'answers',i+'_'+n),sn=await getDoc(cr);
-   if(sn.exists())gr=sn.data();else{const j=await grade(cur.qs[i],a);gr={tier:j.valid?Math.max(0,Math.min(5,j.tier|0)):-1,why:String(j.ans||a).slice(0,60)};try{await setDoc(cr,gr)}catch(e){}}}}
+   if(sn.exists())gr=sn.data();else{const j=await grade(cur.qs[i],a);gr={tier:j.valid?j.tier:-1,why:String(j.ans||a).slice(0,60)};const cn=nz2(gr.why).slice(0,60);
+   if(j.valid&&cn&&cn!==n){const c2=doc(db,'questions',cur.k,'answers',i+'_'+cn);try{const s2=await getDoc(c2);if(s2.exists())gr=s2.data();else await setDoc(c2,gr)}catch(e){}}
+   try{await setDoc(cr,gr)}catch(e){}}}}
  catch(e){if(R!==run)return;tEnd+=Date.now()-pausedAt;grading=false;$('#inp').disabled=false;$('#res').innerHTML='<p class="err">Grader error: '+esc(e.message||e)+'</p>';return}
  if(R!==run)return;
  tEnd+=Date.now()-pausedAt;grading=false;if(gr.tier>=0)return settle(gr,a);
@@ -412,26 +457,29 @@ async function settle(gr,a){if(done)return;const R=run;done=true;clearInterval(t
 async function finish(){const cnt={};G.tiers.forEach(t=>{const k=t<0?'cm':'c'+t;cnt[k]=(cnt[k]||0)+1});const b=writeBatch(db),p={tiers:G.tiers,pts:G.pts,dd:G.dd,ans:G.ans};cur.qs.forEach(x=>{if(x.id)b.set(doc(db,'users',uid,'seen',x.id),{at:serverTimestamp(),q:x.q})});
  b.set(doc(db,'users',uid,'plays',cur.k),{...p,at:serverTimestamp()});
  const up={n:increment(1),sum:increment(G.pts)};for(const k in cnt)up[k]=increment(cnt[k]);b.update(doc(db,'questions',cur.k),up);
- b.update(doc(db,'users',uid),{depth:increment(G.dd),score:increment(G.pts),played:increment(1),best:Math.max(me.best||0,G.dd)});
+ const td=today(),yd=new Date(Date.now()-864e5).toISOString().slice(0,10),fresh=me.lastDay!==td,ns=!fresh?Math.max(1,me.streak||1):me.lastDay===yd?(me.streak||0)+1:1,nb=Math.max(me.bestStreak||0,ns),hit=fresh&&MILES.includes(ns)?ns:0;cur.sk={n:ns,up:fresh,hit};
+ b.update(doc(db,'users',uid),{depth:increment(G.dd),score:increment(G.pts),played:increment(1),best:Math.max(me.best||0,G.dd),streak:ns,bestStreak:nb,lastDay:td});
  try{await b.commit()}catch(e){console.error('dig save failed',e);$('#q').textContent='Could not save that dig: '+(e.code||'')+' '+(e.message||'');return}
  try{await setDoc(doc(db,'stats','scores'),{n:increment(1),['b'+Math.min(20,G.pts/40|0)]:increment(1)},{merge:true})}catch(e){console.warn('stats update failed',e)}
- me.depth+=G.dd;me.score+=G.pts;me.played++;me.best=Math.max(me.best||0,G.dd);if(SEEN)cur.qs.forEach(x=>{if(x.id){SEEN.ids.add(x.id);SEEN.texts.push(x.q)}});digTo(0,3000);result(p)}
+ me.streak=ns;me.bestStreak=nb;me.lastDay=td;if(hit){flash=12;SFX.tier(5)}me.depth+=G.dd;me.score+=G.pts;me.played++;me.best=Math.max(me.best||0,G.dd);if(SEEN)cur.qs.forEach(x=>{if(x.id){SEEN.ids.add(x.id);SEEN.texts.push(x.q)}});digTo(0,3000);result(p)}
 
 async function result(p){let st={};try{st=(await getDoc(doc(db,'stats','scores'))).data()||{}}catch(e){}
  const h=Array.from({length:21},(_,i)=>st['b'+i]||0),tot=h.reduce((a,b)=>a+b,0),mb=Math.min(20,p.pts/40|0),pct=tot?Math.round((h.slice(0,mb).reduce((a,b)=>a+b,0)+h[mb]/2)/tot*100):50;
- $('#back').textContent='Menu';$('#q').textContent='Dig complete';$('#ans').style.display='none';
- $('#res').innerHTML=`<div class="card pn"><h2 style="color:var(--hi)">${p.pts} / 840 points</h2>`+p.tiers.map((t,i)=>`<div class="lr" style="width:100%"><img src="${GU[t<0?0:t]}" style="width:30px;${t<0?'opacity:.25':''}" alt=""><span>${esc(p.ans[i]||'(no answer)')}<small>${esc(cur.qs[i].q)}</small></span><em>${t<0?'0':'+'+TIERS[t].p}</em></div>`).join('')
-  +`<canvas id="bell" width="672" height="200"></canvas><p>Better than ${pct}% of ${fmt(tot)} games</p>
-  <div class="row" style="width:100%">${cur.mode=='inf'?'<button id="next">Next dig</button>':''}<button id="home" class="alt">Menu</button></div></div>`;
- bell(h,p.pts);if($('#next'))$('#next').onclick=()=>start('inf');$('#home').onclick=menu}
+ $('#back').textContent='Menu';$('#q').textContent='Dig complete';
+ const sk=cur.sk,skH=sk?`<div class="streak"><img src="${FLAME}" alt=""><div><b>${sk.n} day streak${sk.up?'':' (already counted today)'}</b>${sk.hit?`<small class="ms">MILESTONE: ${sk.hit} DAYS!</small>`:''}</div></div>`:'';$('#ans').style.display='none';
+ $('#res').innerHTML=`<div class="card pn"><h2 style="color:var(--hi)">${p.pts} / 840 points</h2>${skH}`+p.tiers.map((t,i)=>`<div class="lr" style="width:100%"><img src="${GU[t<0?0:t]}" style="width:30px;${t<0?'opacity:.25':''}" alt=""><span>${esc(p.ans[i]||'(no answer)')}<small>${esc(cur.qs[i].q)}</small></span><em>${t<0?'0':'+'+TIERS[t].p}</em></div>`).join('')
+  +`<canvas id="bell" width="672" height="340"></canvas><p>Better than ${pct}% of ${fmt(tot)} games</p>
+  <div class="row" style="width:100%">${cur.mode=='inf'?'<button id="next">Next dig</button>':''}<button id="share" class="ghost">Share</button><button id="home" class="alt">Menu</button></div></div>`;
+ bell(h,p.pts);if($('#next'))$('#next').onclick=()=>start('inf');$('#home').onclick=menu;
+ $('#share').onclick=async()=>{const EM=['⬜','🟫','⬛','🟧','🟨','🟦'],t=`DRILLION ${cur.mode=='daily'?'DAILY':'INFINITE'}\ncode: ${cur.k}\n${p.tiers.map(x=>x<0?'❌':EM[x]).join('')}\n${p.pts}/840 · Better than ${pct}%`+(cur.sk?`\n🔥 ${cur.sk.n} day streak`:'');try{await navigator.clipboard.writeText(t);$('#share').textContent='Copied!'}catch(e){prompt('Copy your result:',t)}}}
 
-function bell(h,pts){const x=$('#bell').getContext('2d'),w=672,ht=200,pad=26,gw=w-2*pad,gh=ht-70,base=ht-34;
+function bell(h,pts){const x=$('#bell').getContext('2d'),w=672,ht=340,pad=26,gw=w-2*pad,gh=ht-84,base=ht-34;
  /* true bell curve: normal distribution fit to all scores (mean = center, spread = width, concentration = height) */
  const tot=h.reduce((a,v)=>a+v,0),ctr=i=>i==20?840:i*40+20;
  let mu=420,sd=150;
  if(tot>0){mu=h.reduce((a,v,i)=>a+v*ctr(i),0)/tot;const vr=h.reduce((a,v,i)=>a+v*(ctr(i)-mu)**2,0)/tot-40*40/12;sd=Math.sqrt(Math.max(vr,0))}
  sd=Math.max(sd,35);
- const pdf=s=>Math.exp(-((s-mu)**2)/(2*sd*sd))/(sd*Math.sqrt(2*Math.PI)),mx=1/(35*Math.sqrt(2*Math.PI)),X=s=>pad+s/840*gw,Y=v=>base-v/mx*gh;
+ const pdf=s=>Math.exp(-((s-mu)**2)/(2*sd*sd))/(sd*Math.sqrt(2*Math.PI)),mx=pdf(mu)*1.04,X=s=>pad+s/840*gw,Y=v=>base-v/mx*gh;
  x.clearRect(0,0,w,ht);x.lineJoin='round';x.lineCap='round';
  const pts2=[];for(let s=0;s<=840;s+=4)pts2.push([s,pdf(s)]);
  x.beginPath();x.moveTo(X(0),base);pts2.forEach(([s,v])=>x.lineTo(X(s),Y(v)));x.lineTo(X(840),base);x.closePath();x.fillStyle='rgba(89,216,255,.18)';x.fill();
@@ -441,9 +489,9 @@ function bell(h,pts){const x=$('#bell').getContext('2d'),w=672,ht=200,pad=26,gw=
  x.fillStyle='#ffc83a';x.font='700 22px "Share Tech Mono",monospace';x.textAlign=mp>w-60?'right':mp<60?'left':'center';x.fillText('YOU '+pts,mp,22);
  x.fillStyle='#b9a6c9';x.font='20px "Share Tech Mono",monospace';x.textAlign='left';x.fillText('0',pad,ht-6);x.textAlign='center';x.fillText('420',w/2,ht-6);x.textAlign='right';x.fillText('840',w-pad,ht-6)}
 
-async function board(mode='score'){SFX.click();show('lb');$('#lb').innerHTML='<p>Loading...</p>';
- const dep=mode=='depth',s=await getDocs(query(collection(db,'users'),orderBy(dep?'depth':'score','desc'),limit(25)));
- $('#lb').innerHTML=`<h2>${dep?'Depth':'Points'} Leaderboard</h2><div class="row"><button id="tbs" class="${dep?'ghost':'alt'}">Points</button><button id="tbd" class="${dep?'alt':'ghost'}">Depth</button></div><div class="lr" style="color:var(--mu)"><b></b><span>Digger</span><em>${dep?'Total depth · Deepest dig':'Points · Digs'}</em></div>`+s.docs.map((d,i)=>{const u=d.data();return`<div class="lr${d.id==uid?' me':''}"><b>${i+1}</b><span>${esc(u.username)}</span><em>${dep?fmt(u.depth||0)+'m · '+fmt(u.best||0)+'m':fmt(u.score)+' pts · '+fmt(u.played||0)}</em></div>`}).join('')+'<button id="lbback" class="ghost">Menu</button>';
- $('#tbs').onclick=()=>board('score');$('#tbd').onclick=()=>board('depth');
- $('#lbback').onclick=menu}
+const LBS={score:['Points','score',u=>fmt(u.score||0)+' pts'],played:['Games','played',u=>fmt(u.played||0)+' games'],best:['Best run','best',u=>fmt(u.best||0)+'m in one dig'],depth:['Depth','depth',u=>fmt(u.depth||0)+'m total'],streak:['Streaks','bestStreak',u=>(u.bestStreak||0)+'d best · '+curStreak(u)+'d now']};
+async function board(mode='score'){SFX.click();show('lb');$('#lb').innerHTML='<p>Loading...</p>';const L=LBS[mode];let s;
+ try{s=await getDocs(query(collection(db,'users'),orderBy(L[1],'desc'),limit(25)))}catch(e){$('#lb').innerHTML='<p class="err">Could not load: '+esc(e.code||e.message)+'</p><button id="lbback" class="ghost">Menu</button>';$('#lbback').onclick=menu;return}
+ $('#lb').innerHTML=`<h2>${L[0]} Leaderboard</h2><div class="tabs">${Object.entries(LBS).map(([k,v])=>`<button data-lb="${k}" class="${k==mode?'alt':'ghost'}">${v[0]}</button>`).join('')}</div>`+s.docs.map((d,i)=>{const u=d.data();return`<div class="lr r${i+1}${d.id==uid?' me':''}"><b>${i+1}</b><span>${esc(u.username)}</span><em>${L[2](u)}</em></div>`}).join('')+'<button id="lbback" class="ghost">Menu</button>';
+ $$('[data-lb]').forEach(b=>b.onclick=()=>board(b.dataset.lb));$('#lbback').onclick=menu}
 </script></body></html>
