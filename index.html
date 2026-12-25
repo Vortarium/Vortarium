@@ -142,7 +142,7 @@
         }
         .playtime span { color: var(--ink); }
 
-        #search-wrap { flex: 1; max-width: 380px; position: relative; }
+        #search-wrap { flex: 1; min-width: 0; max-width: 380px; position: relative; }
         #search-wrap svg {
             position: absolute;
             left: 14px; top: 50%;
@@ -530,6 +530,10 @@
             transition: opacity 0.18s ease, transform 0.2s ease;
             z-index: 20;
         }
+        /* in the last column it opens to the left, so it never makes the page wider than the screen */
+        @media (min-width: 901px) { .grid.all .game-card:nth-child(4n) .warn-tip { left: auto; right: -2px; } }
+        @media (min-width: 701px) and (max-width: 900px) { .grid.all .game-card:nth-child(3n) .warn-tip { left: auto; right: -2px; } }
+        @media (max-width: 700px) { .grid.all .game-card:nth-child(2n) .warn-tip { left: auto; right: -2px; } }
         .warn:hover .warn-tip, .warn:focus .warn-tip, .warn:focus-visible .warn-tip { opacity: 1; transform: none; }
 
 
@@ -624,9 +628,22 @@
             color: var(--ink-dim);
         }
 
+        /* ── While a game is open the hub is removed from the page completely, so there is
+              nothing behind the game to see, tap or scroll (overflow: hidden alone is not
+              enough on phones) ── */
+        html.in-game, html.in-game body {
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background: #000;
+        }
+        html.in-game body::before,
+        html.in-game body > :not(#game-overlay):not(#curtain) { display: none !important; }
+
         /* ── Fullscreen game overlay ── */
         #game-overlay { display: none; position: fixed; inset: 0; background: #000; z-index: 9999; }
-        #game-iframe { width: 100%; height: 100%; border: none; }
+        #game-iframe { display: block; width: 100%; height: 100%; border: none; }
         #back-logo {
             position: absolute;
             top: 130px; left: 30px;
@@ -726,6 +743,8 @@
             .playtime, .log-btn { font-size: 0.8rem; padding: 8px 12px; }
             .hdr-left { gap: 6px; }
         }
+        /* narrow phones: Changelog shrinks to its icon so the search bar stays usable */
+        @media (max-width: 380px) { .log-btn { font-size: 0; gap: 0; } }
         @media (prefers-reduced-motion: reduce) {
             * { transition: none !important; scroll-behavior: auto !important; }
             .trending, .trending::before, .trending::after { animation: none !important; }
@@ -891,7 +910,7 @@
 
         // 1) TRENDING BANNER — the big banner at the top.
         //    Put the `prefix` of any project below. Set to null to hide the banner.
-        const TRENDING = 'pirates';
+        const TRENDING = 'spotify';
 
         //    Which part of the thumbnail stays in view on the wide banner
         //    (e.g. 'center', 'top', 'bottom', 'center 30%').
@@ -899,18 +918,20 @@
 
         // 2) POPULAR LEADERBOARD — the projects ranked right under the banner, in this order.
         //    Use the `prefix` of each game. Add or remove as you like.
-        const POPULAR = ['pirates', 'spotify', 'dash', 'drillion', 'numerus'];
+        const POPULAR = ['spotify', 'splendid', 'pirates', 'drillion', 'numerus'];
 
         // 3) Should popular projects ALSO show up again in the "All projects" list?
         const SHOW_POPULAR_IN_ALL = true;
 
         // ── Project list ──────────────────────────────────────────────────────
-        // The "All projects" list is sorted automatically by release date, newest
-        // first. Projects released in the same month stay in the order listed here.
+        // The "All projects" list is sorted automatically, newest first, by `updated`
+        // if a project has it and by release date if not. Ties stay in the order listed here.
         //   prefix → filename prefix  (e.g. 'mygame' loads 'mygame_index.html')
         //   name   → display name on the card
         //   img    → thumbnail filename in the root folder
         //   date   → release date as 'MON YEAR' (e.g. 'SEP 2026')
+        //   updated → (optional) month of a big update as 'MON YEAR'. It only moves the project
+        //             up the list; the card still shows the original release date
         //   blurb  → (optional) one-line description, shown on the trending banner
         //   warn   → (optional) true shows the little red ! warning next to the date
         const games = [
@@ -926,7 +947,7 @@
               blurb: 'Train your ear with note, chord and pitch games, then play a full 88 key piano or watch MIDI songs play themselves.' },
             { prefix: 'dash',            name: 'Dash',             img: 'dash.png',             date: 'OCT 2026',
               blurb: 'A Geometry Dash-style rhythm platformer. Build levels, publish them online and climb the leaderboards.' },
-            { prefix: 'splendid',        name: 'Splendid',         img: 'splendid.png',         date: 'OCT 2026',
+            { prefix: 'splendid',        name: 'Splendid Remastered', img: 'splendid.png',      date: 'OCT 2026', updated: 'DEC 2026',
               blurb: 'A fantasy duel of gems and nerve. Build a 24-node deck and outwit a rival online.' },
             { prefix: 'rpg',             name: 'dragoneer',        img: 'rpg.png',              date: 'SEP 2026',
               blurb: 'Explore, fight and team up with friends to gather resources and become the strongest.' },
@@ -972,7 +993,7 @@
         // ── Rendering ─────────────────────────────────────────────────────────
         const MONTHS = { JAN:0, FEB:1, MAR:2, APR:3, MAY:4, JUN:5, JUL:6, AUG:7, SEP:8, OCT:9, NOV:10, DEC:11 };
         function dateValue(g) {
-            const [m, y] = (g.date || '').toUpperCase().split(' ');
+            const [m, y] = (g.updated || g.date || '').toUpperCase().split(' ');
             return (parseInt(y) || 0) * 12 + (MONTHS[m] || 0);
         }
         // Newest first; ties keep the order they were listed in
@@ -1345,10 +1366,18 @@
             if (++trackErrors < TRACKS.length) nextTrack();
         });
 
+        // The mute choice is saved in local storage and restored on the next visit
+        const MUTE_KEY = 'vortarium_music_muted';
+        function setMuted(muted) {
+            music.muted = muted;
+            musicMenu.classList.toggle('is-muted', muted);
+            muteLabel.textContent = muted ? 'Unmute track' : 'Mute track';
+        }
+        try { setMuted(localStorage.getItem(MUTE_KEY) === '1'); } catch (e) {}
+
         function toggleMute() {
-            music.muted = !music.muted;
-            musicMenu.classList.toggle('is-muted', music.muted);
-            muteLabel.textContent = music.muted ? 'Unmute track' : 'Mute track';
+            setMuted(!music.muted);
+            try { localStorage.setItem(MUTE_KEY, music.muted ? '1' : '0'); } catch (e) {}
             if (!music.muted && !inGame) {
                 music.play().catch(() => {});
             } else {
@@ -1377,10 +1406,14 @@
                 if (audio.paused) { audio.volume = 1; resolve(); return; }
                 const steps   = 30;
                 const stepMs  = duration / steps;
-                const stepVol = audio.volume / steps;
+                const from    = audio.volume;
+                let step = 0;
+                // Count the steps instead of waiting for volume 0: iPhones and iPads ignore
+                // volume changes, so the volume never gets there and the music never stopped
                 fadeTimer = setInterval(() => {
-                    audio.volume = Math.max(0, audio.volume - stepVol);
-                    if (audio.volume <= 0) {
+                    step++;
+                    audio.volume = Math.max(0, from * (1 - step / steps));
+                    if (step >= steps) {
                         clearInterval(fadeTimer);
                         audio.pause();
                         audio.volume = 1;   // restore for next play
@@ -1417,7 +1450,7 @@
         function armGestureStart() {
             if (gestureArmed) return;
             gestureArmed = true;
-            const events = ['pointerdown', 'keydown', 'touchstart'];
+            const events = ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'];   // phones only allow sound on touchend / click
             const go = () => {
                 events.forEach(ev => document.removeEventListener(ev, go, true));
                 gestureArmed = false;
@@ -1458,6 +1491,8 @@
         }
 
         // ── Launch game ───────────────────────────────────────────────────────
+        let hubScrollY = 0;   // hub scroll position, restored when you come back
+
         function launchGame(prefix) {
             const g = byPrefix[prefix];
             if (g && isLocked(g)) return;   // locked projects can't be opened
@@ -1466,6 +1501,9 @@
             setScrollbarVisible(false);
 
             runCurtain(() => {
+                music.pause();   // safety net: never let hub music into a game
+                hubScrollY = window.scrollY;
+                document.documentElement.classList.add('in-game');
                 iframe.src = prefix + '_index.html';
                 overlay.style.display = 'block';
             }, 1400);
@@ -1476,6 +1514,8 @@
             runCurtain(() => {
                 overlay.style.display = 'none';
                 iframe.src = '';
+                document.documentElement.classList.remove('in-game');
+                window.scrollTo({ top: hubScrollY, behavior: 'instant' });   // back to where you were
             }, 1400).then(() => {
                 setScrollbarVisible(true);
                 inGame = false;
