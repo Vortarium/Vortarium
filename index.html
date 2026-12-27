@@ -935,6 +935,8 @@
         //   blurb  → (optional) one-line description, shown on the trending banner
         //   warn   → (optional) true shows the little red ! warning next to the date
         const games = [
+            { prefix: 'photo',           name: 'Photography Simulator', img: 'photo.png',       date: 'DEC 2026',
+              blurb: 'Walk through a new world every time, raise one of seven cameras and take photos of whatever you find. Edit them and keep them in your album.' },
             { prefix: 'pirates',         name: 'Pirates',          img: 'pirates.png',          date: 'NOV 2026',
               blurb: 'Sail an endless chain of islands, dig up buried treasure, fight barbarian camps and bosses, and survive the night with your crew.' },
             { prefix: 'drillion',        name: 'Drillion',         img: 'drillion.png',         date: 'NOV 2026',
@@ -1155,6 +1157,73 @@
         // Newest first. Version rules: new game +0.1.0, normal update +0.0.1,
         // whole-site overhaul / mass game release / breakthrough change +1.0.0. Dates are MM/DD/YYYY.
         const CHANGELOG = [
+            { v: '2.7.4', date: '12/26/2026',
+              desc: 'Photography Simulator update: livelier water, stronger wind and softer menus.',
+              bullets: [
+                'Water has sharper ripples, waves that run up the shore, torn foam, raindrop rings, and rings around you when you wade',
+                'Trees lean and swing with passing gusts, from a breath in the mist to a hard sway in a storm',
+                'Every footprint has its own depth, by weight, speed and how soft the snow is, for you and for the animals',
+                'Menus answer with tiny thumps and clean whooshes'
+            ]},
+            { v: '2.7.3', date: '12/26/2026',
+              desc: 'Photography Simulator update: wet ground, real snow, footprints and a clearer view.',
+              bullets: [
+                'Rain and water darken the ground, rocks, bark and leaves, leave puddles, and dry in patches',
+                'Snow gathers on trees, grass and ground while it falls, and melts again when it is warm',
+                'You and the animals leave footprints in snow, sand and wet earth',
+                'New real-life surfaces for cliffs, gravel, turf, fallen leaves and conifer bark',
+                'Clearer air and trees that reach farther, most of all on High and Ultra'
+            ]},
+            { v: '2.7.2', date: '12/26/2026',
+              desc: 'Photography Simulator update: living weather, a higher Ultra and a calm pause menu.',
+              bullets: [
+                'Clouds and weather belong together: the sky darkens before it rains, showers pass over, and storms have lightning',
+                'New quality levels: what used to be Ultra is now Medium, with a sharper High and a far heavier Ultra above it',
+                'The pause menu plays only a soft, echoing hum, and the sounds of the world fade back in when you return',
+                'Cleaner reflections in the water and livelier trees in the distance'
+            ]},
+            { v: '2.7.1', date: '12/26/2026',
+              desc: 'Photography Simulator update: fish, faster worlds, and progress bars in the Field guide.',
+              bullets: [
+                'Fish and jellyfish now live in the water, 35 kinds to find and photograph',
+                'Completion bars in the Field guide for every land and for the whole game',
+                'New silhouettes for every plant, animal and fish',
+                'Worlds load faster, and the next one is prepared while you are on the title screen',
+                'Shadows from single blades of grass, plants, rocks and animals',
+                'Better clouds, trees, flowers and birds, darker nights and calmer sounds',
+                'The clock in the pause menu now follows the time in the world'
+            ]},
+            { v: '2.7.0', date: '12/26/2026',
+              desc: 'Photography Simulator update: researcher mode, thousands of plants and a far more natural world.',
+              bullets: [
+                'Researcher mode: photograph a plant or animal to open its page in the new Field guide, and learn more with every photo',
+                'About 4,000 kinds of plants and 208 real animal species, spread over sixteen lands',
+                'New bark, leaves, sand and rougher, more natural ground',
+                'New clouds, sun glare and lens reflections, and a night sky with 19,000 real stars',
+                'Sounds now play as they should',
+                'Photos show up almost at once, and can be saved to your computer as you take them'
+            ]},
+            { v: '2.6.1', date: '12/26/2026',
+              desc: 'Photography Simulator update: real sounds, real places, real time.',
+              bullets: [
+                'Every step, breeze, bird and wave is now a real recording',
+                'Eight new places modelled on real ones, from the Grand Canyon and the Himalaya to the salt flats of Uyuni: sixteen in all',
+                'Time sync: the season, the time and the weather can follow your real day, or set them yourself with sliders',
+                'One real second is now one minute in the game, and you can change that',
+                'New camera shelf: drag to slide between seven detailed cameras',
+                'Sharper picture, better skies and clearer water, with less work for your graphics card',
+                'No music while you walk, and soft ambience when you pause'
+            ]},
+            { v: '2.6.0', date: '12/26/2026',
+              desc: 'Photography Simulator is out, a new project: walk through a new world and take photos of it.',
+              bullets: [
+                'New project: Photography Simulator',
+                'Every session makes a new endless world, from alpine valleys and canyons to autumn lakes and frozen woods, with changing weather and light',
+                'Look out for deer, foxes, eagles, geese and other animals',
+                'Seven cameras to pick from, including an instant camera with prints that develop, each with its own lenses and settings',
+                'Edit your photos with filters, light, color, crop and frames',
+                'Your album keeps every photo with its date, time and world number'
+            ]},
             { v: '2.5.0', date: '11/11/2026',
               desc: 'Drillion is out, a new project: a trivia game where rarer answers dig deeper.',
               bullets: [
