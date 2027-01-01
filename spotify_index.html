@@ -650,6 +650,7 @@ html:not(.phone) #right.lyfull.lyon{position:fixed}
 .row.lsr .tt{overflow:hidden}.row.lsr{height:auto;min-height:56px;padding-top:6px;padding-bottom:6px}html.phone .row.lsr{padding:6px 0}
 .lsl{font-size:13px;color:#b9a3e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}.lsl b{color:#fff;font-weight:700}
 html.phone #sr .tw::after{content:attr(data-sv);display:block;color:var(--sub);font-size:12px}html.phone #sr .row:not(.lsr){height:66px}
+.lsn{display:flex;align-items:center;gap:10px;color:var(--sub);font-size:13px;padding:16px 12px}.lsn button{color:#fff;font-weight:700;text-decoration:underline}.lsn i{width:14px;height:14px;border-radius:50%;border:2px solid #ffffff40;border-top-color:#c9a6ff;animation:lyspin .8s linear infinite}
 /* ---- downloads ---- */
 #dlbox{position:fixed;right:16px;bottom:100px;z-index:3500;width:320px;max-width:calc(100vw - 32px);background:#282828;border-radius:10px;padding:12px;box-shadow:0 12px 40px rgba(0,0,0,.6);animation:dlin .3s cubic-bezier(.2,.9,.3,1.2)}
 html.phone #dlbox{left:16px;right:16px;width:auto;bottom:calc(150px + env(safe-area-inset-bottom))}
@@ -1522,29 +1523,45 @@ function appendRows(a,b){const html=shown.slice(a,b).map((x,k)=>rowHTML(x,a+k)).
 function moreRows(){const n=view.n||10;if(n>=shown.length)return false;view.n=n+10;appendRows(n,view.n);return true}
 function fillMore(){const mb=$("#mainbox");let i=0;while(i++<6&&mb.scrollHeight<=mb.clientHeight+300&&moreRows());}
 /* ---------- searching by lyrics ----------
-   The words of every saved song text are loaded once, the first time something is searched, and kept on this device.
-   After that only texts that were added or changed since are asked for. */
-const lsx=new Map();let lsAt=0,lsFull=0,lsChk=0,lsP=null,lsReady=false,lsKey="",lsHit=new Map();
-const lsDb=()=>new Promise(r=>{try{const q=indexedDB.open("spot_lyrics",1);q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onsuccess=()=>r(q.result);q.onerror=q.onblocked=()=>r(null)}catch{r(null)}});
-const lsIO=(mode,f)=>lsDb().then(d=>d&&new Promise(r=>{try{const q=f(d.transaction("c",mode).objectStore("c"));q.onsuccess=()=>{r(q.result);d.close()};q.onerror=()=>{r(null);d.close()}}catch{r(null);d.close()}}));
+   The words of every saved song text are kept on this device, so searching itself never waits for the server. They are collected quietly
+   after signing in, a few hundred songs at a time. Each part can be searched as soon as it is there and is remembered, so an
+   interrupted download goes on where it stopped. Afterwards only texts that were added or changed are asked for. */
+const lsx=new Map();let lsWhy="",lsRaw=new Map(),lsAt=0,lsFull=0,lsCur="",lsDone=false,lsInit=false,lsChk=0,lsErr=0,lsP=null,lsKey="",lsHit=new Map();
+/* the browser's storage may refuse or never answer; then it just isn't remembered */
+const lsDb=()=>new Promise(r=>{const no=setTimeout(()=>r(null),2000);try{const q=indexedDB.open("spot_lyrics",1);q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onsuccess=()=>{clearTimeout(no);r(q.result)};q.onerror=q.onblocked=()=>r(null)}catch{r(null)}});
+const lsIO=(mode,f)=>lsDb().then(d=>d&&new Promise(r=>{const no=setTimeout(()=>r(null),4000),end=v=>{clearTimeout(no);r(v);try{d.close()}catch{}};try{const q=f(d.transaction("c",mode).objectStore("c"));q.onsuccess=()=>end(q.result);q.onerror=()=>end(null)}catch{end(null)}}));
+const lsKeep=()=>lsIO("readwrite",s=>s.put({t:[...lsRaw],at:lsAt,full:lsFull,cur:lsCur,done:lsDone},"all2"));
 /* capitals, accents, apostrophes and punctuation don't matter: "Don't" = "dont" */
 const lsNorm=t=>String(t||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f'’‘`´]/g,"").replace(/[^\p{L}\p{N}\p{M}]+/gu," ").trim();
 function lsPut(id,plain){const ls=[],off=[];let n=" ";for(const l of String(plain||"").split("\n")){const x=lsNorm(l);if(!x)continue;ls.push(l.trim());off.push(n.length);n+=x+" "}if(ls.length)lsx.set(id,{ls,off,n});else lsx.delete(id)}
-function lsLoad(){
- if(lsP||lsReady&&Date.now()-lsChk<6e4)return lsP;
+/* one request with a time limit; tries again with a smaller part when the connection is slow */
+async function lsAsk(q,n){let err;
+ for(let t=0;t<4;t++){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),12000+t*6000),lim=Math.max(25,n>>t);
+  try{const tok=await auth.currentUser.getIdToken(t>0&&/401/.test(err?.message||"")),r=await fetch(FS_REST+":runQuery",{method:"POST",signal:ac.signal,headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify({structuredQuery:{from:[{collectionId:"lyrics"}],select:{fields:["status","plain","at"].map(f=>({fieldPath:f}))},...q,limit:lim}})});
+   if(!r.ok)throw new Error("HTTP "+r.status);const a=(await r.json()).filter(x=>x.document);return{docs:a.map(x=>fdoc(x.document)),last:a.length?a[a.length-1].document.name:"",end:a.length<lim}}
+  catch(e){err=e}finally{clearTimeout(to)}
+  if(!me)break;await new Promise(r=>setTimeout(r,400*2**t))}
+ throw err||new Error("signed out")}
+function lsTake(docs){for(const d of docs){const p=d.status=="found"?d.plain||"":"";p?lsRaw.set(d.id,p):lsRaw.delete(d.id);lsPut(d.id,p);lsAt=Math.max(lsAt,d.at?.toMillis?.()||0)}lsKey=""}
+const lsShow=()=>{if(view.t=="search"&&view.q)sr()};
+function lsLoad(force){
+ if(lsP||!me||(!force&&(lsDone&&Date.now()-lsChk<6e4||Date.now()-lsErr<3e4)))return lsP;
  return lsP=(async()=>{
   try{
-   if(!lsReady){const c=await lsIO("readonly",s=>s.get("all"));if(c&&Date.now()-c.full<6048e5){for(const[id,p]of c.t)lsPut(id,p);lsRaw=new Map(c.t);lsAt=c.at;lsFull=c.full;lsReady=true}}
-   const first=!lsReady,got=await restList("lyrics",["status","plain","at"],lsAt?{fieldFilter:{field:{fieldPath:"at"},op:"GREATER_THAN",value:{timestampValue:new Date(lsAt).toISOString()}}}:null);
-   for(const d of got){const p=d.status=="found"?d.plain||"":"";p?lsRaw.set(d.id,p):lsRaw.delete(d.id);lsPut(d.id,p);lsAt=Math.max(lsAt,d.at?.toMillis?.()||0)}
-   if(first)lsFull=Date.now();lsReady=true;lsChk=Date.now();
-   if(got.length||first){lsKey="";lsIO("readwrite",s=>s.put({t:[...lsRaw],at:lsAt,full:lsFull},"all"))}
-  }catch(e){console.warn("lyric search",e);lsChk=Date.now()}
-  lsP=null;if(view.t=="search"&&view.q)sr()})()}
-let lsRaw=new Map();
+   if(!lsInit){lsInit=true;const c=await lsIO("readonly",s=>s.get("all2"));if(c&&Date.now()-c.full<12096e5){lsRaw=new Map(c.t);for(const[id,p]of c.t)lsPut(id,p);lsAt=c.at;lsFull=c.full;lsCur=c.cur;lsDone=c.done;lsKey="";lsShow()}}
+   if(!lsDone){if(!lsCur)lsFull=Date.now();
+    for(;;){const g=await lsAsk({orderBy:[{field:{fieldPath:"__name__"}}],...(lsCur?{startAt:{values:[{referenceValue:lsCur}],before:false}}:{})},200);
+     lsTake(g.docs);if(g.last)lsCur=g.last;if(g.end)lsDone=true;lsErr=0;lsKeep();if(lsDone)break;lsShow()}}
+   else{let at=lsAt;for(;;){const g=await lsAsk({where:{fieldFilter:{field:{fieldPath:"at"},op:"GREATER_THAN",value:{timestampValue:new Date(at).toISOString()}}},orderBy:[{field:{fieldPath:"at"}}]},200);lsTake(g.docs);if(g.docs.length)lsKeep();if(g.end||lsAt<=at)break;at=lsAt}}
+   lsErr=0;lsChk=Date.now()
+  }catch(e){console.warn("lyric search",e);lsErr=Date.now();lsWhy=e.name=="AbortError"?"timed out":String(e.message||e).slice(0,60)}
+  lsP=null;lsShow()})()}
+setTimeout(function f(){me&&built&&songs.length?lsLoad():setTimeout(f,2500)},4000);
+/* under the results: says when the list is still growing or when loading failed */
+const lsNote=()=>lsDone?"":lsP?`<div class="lsn"><i></i>Still collecting lyrics${lsx.size?` (${lsx.size.toLocaleString()} songs so far)`:""}…</div>`:lsErr?`<div class="lsn">Couldn't load all lyrics (${esc(lsWhy)}). <button id="lsretry">Try again</button></div>`:"";
 /* -> Map(song id -> the line that matches). First the exact words in a row; with 3 words or more also nearly right ones */
 function lsFind(q){
- const s=lsNorm(q);if(s.length<(lyCJK.test(s)?2:3)||!lsReady)return new Map();if(s==lsKey)return lsHit;
+ const s=lsNorm(q);if(s.length<(lyCJK.test(s)?2:3)||!lsx.size)return new Map();if(s==lsKey)return lsHit;
  const out=new Map(),w=s.split(" "),need=w.length<3?0:Math.max(3,Math.ceil(w.length*.75)),cjk=lyCJK.test(s);
  for(const[id,d]of lsx){if(!song(id))continue;let p=d.n.indexOf(cjk?s:" "+s),near=false;if(p>=0&&!cjk)p++;
   if(p<0&&need){const has=w.filter(x=>d.n.includes(" "+x));if(has.length>=need&&has.some(x=>x.length>3)){
@@ -1582,7 +1599,7 @@ const sec=(t,arr,key,first)=>`<div class="sec" ${first?'style="margin-top:12px"'
  if($("#hdr").dataset.sf!=f+"|"){$("#hdr").innerHTML=hd;$("#hdr").dataset.sf=f+"|"}
  const parts=[[sS,s,"songs","Songs",x=>srRows(x,sHit)],[lS,ly,"lyrics","Found in lyrics",x=>srRows(x,hit)],[pS,p,"playlists","Playlists",x=>plCards(x)],[arS,ar,"artists","Artists",x=>artistCards(x)],[uS,u,"users","Profiles",x=>`<div class="grid">${x.map(y=>`<div class="card" data-u="${y.id}"><div style="display:flex;justify-content:center;margin-bottom:12px">${avatar(y).replace('class="av"','class="av round" style="width:100%;height:auto;aspect-ratio:1;font-size:56px"')}</div><div class="t">${esc(y.displayName||y.username||"")}</div><div class="s">Profile • @${esc(y.username||"")}${y.id==me.uid?" (you)":""}</div></div>`).join("")}</div>`]];
  let first=true;const out=parts.filter(x=>x[0].length).map(([l,all,key,t,fn])=>{const h=sec(t,all,key,first)+fn(l);first=false;return h}).join("");
- el.innerHTML=out||(lsP&&!lsReady?`<div class="empty">Searching the lyrics…</div>`:"")||`<div class="empty"><b>No results for "${esc(view.q)}"</b>Check the spelling or try a different word.</div>`;
+ el.innerHTML=(out||(lsP&&!lsDone?"":`<div class="empty"><b>No results for "${esc(view.q)}"</b>Check the spelling or try a different word.</div>`))+lsNote();{const b=$("#lsretry");if(b)b.onclick=()=>{lsLoad(true);sr()}}
 }
 
 /* ---------- click handling ---------- */
@@ -2945,7 +2962,7 @@ const lyDoc=d=>({status:d.status,synced:d.synced||"",plain:d.plain||"",source:d.
    L,R: the song at 16 kHz. lines: [{t,end,n:[syllables per word]}]. Gives back [[start,end],...] per line, or null.
    For every 10 ms it measures how much voice-like sound there is in the middle of the stereo picture and how suddenly it changes.
    Then, line by line, it picks the word starts that sit on such changes, while longer words get more time and silence stays outside words. */
-function alignCore(L,R,lines){
+function alignCore(L,R,lines,only){
  const P={fl:.27,dn:.76,on:.77,up:.34,lo:1.04,si:.028,tl:.032,th:.5,gt:.53,mx:138}; /* weights, tuned on test songs with known word times */
  const N=512,H=160,F=100,win=new Float32Array(N),cs=new Float32Array(N/2),sn=new Float32Array(N/2),rev=new Uint16Array(N);
  for(let i=0;i<N;i++){win[i]=.5-.5*Math.cos(2*Math.PI*i/N);let r=0;for(let b=0;b<9;b++)r|=(i>>b&1)<<(8-b);rev[i]=r}
@@ -2956,8 +2973,7 @@ function alignCore(L,R,lines){
  const B=14,ed=[];for(let i=0;i<=B;i++)ed.push(Math.round(200*Math.pow(20,i/B)/16000*N));for(let i=1;i<=B;i++)if(ed[i]<=ed[i-1])ed[i]=ed[i-1]+1;
  const st=R&&R!==L;
  const med=a=>{const b=Float32Array.from(a).sort();return b[b.length>>1]||0},pct=(a,p)=>{const b=Float32Array.from(a).sort();return b[Math.min(b.length-1,Math.floor(b.length*p))]||0};
- return lines.map(ln=>{
-  const W=ln.n.length,a0=Math.max(0,ln.t-.35),T=Math.floor((Math.min(ln.end+.1,L.length/16000-.05)-a0)*F);if(!W||T<W*6||T>1500)return null;
+ const feat=(a0,T)=>{
   const E=new Float32Array(T*B),hi=new Float32Array(T);
   for(let f=0;f<T;f++){const o=Math.round(a0*16000)+f*H-N/2;
    /* left in the real part, right in the imaginary part: one transform for both */
@@ -2974,6 +2990,18 @@ function alignCore(L,R,lines){
   const on=new Float32Array(T);for(let f=3;f<T-3;f++){let s=0;for(let b=0;b<B;b++){const u=(E[(f+1)*B+b]+E[(f+2)*B+b]+E[(f+3)*B+b]-E[(f-1)*B+b]-E[(f-2)*B+b]-E[(f-3)*B+b])/3;s+=u>0?Math.min(3,u):Math.min(3,-u)*P.dn}
    on[f]=s/B*(P.gt+(1-P.gt)*Math.max(act[f],act[Math.min(T-1,f+6)]))}
   const m0=med(on),sc=Math.max(.05,pct(on,.95)-m0),pk=on.map((v,i)=>{let mx=0;for(let j=Math.max(0,i-5);j<=Math.min(T-1,i+5);j++)mx=Math.max(mx,on[j]);const q=Math.max(0,Math.min(1.5,(v-m0)/sc));return v>=mx?q:q*.35});
+  return{act,pk}};
+ /* Lyric files are often early or late as a whole (made for another release, or tapped by hand). Slide all line starts together
+    and keep the shift where most of them land on a voice that sets in. Only used when it is clearly better than no shift */
+ const R0=130,sum=new Float32Array(R0*2+1);let used=0,shift=0;
+ for(const ln of lines){const a0=ln.t-R0/F-.4,T=2*R0+90;if(a0<0||a0+T/F>L.length/16000-.1||lines.length>60&&used>=60)continue;const{act,pk}=feat(a0,T),c=new Float32Array(T+1);for(let i=0;i<T;i++)c[i+1]=c[i]+act[i];used++;
+  for(let k=0;k<=2*R0;k++){const g=k+40;let p=0;for(let j=g-4;j<=g+4;j++)p=Math.max(p,pk[j]*(1-Math.abs(j-g)/8));sum[k]+=p*.5+(c[g+30]-c[g+2])/28-(c[g-3]-c[g-33])/30}}
+ if(used>=5){const sm=sum.map((_,k)=>{let v=0,n=0;for(let j=-7;j<=7;j++)if(sum[k+j]!=null){const w=8-Math.abs(j);v+=sum[k+j]*w;n+=w}return v/n/used});let b=R0;for(let k=0;k<=2*R0;k++)if(sm[k]-Math.abs(k-R0)*.0008>sm[b]-Math.abs(b-R0)*.0008)b=k;
+  if(sm[b]-sm[R0]>.06)shift=(b-R0)/F}
+ if(only)return{shift};
+ const res=lines.map(l0=>{const ln={...l0,t:Math.max(0,l0.t+shift),end:l0.end+shift};
+  const W=ln.n.length,a0=Math.max(0,ln.t-.35),T=Math.floor((Math.min(ln.end+.1,L.length/16000-.05)-a0)*F);if(!W||T<W*6||T>1500)return null;
+  const{act,pk}=feat(a0,T);
   const cum=new Float32Array(T+1);for(let i=0;i<T;i++)cum[i+1]=cum[i]+(P.th-act[i]); /* >0: silence */
   /* how fast this line is sung */
   let voiced=0;for(let i=0;i<T;i++)if(act[i]>P.th)voiced++;const syl=ln.n.reduce((a,b)=>a+b,0),tau=Math.max(9,Math.min(55,Math.min(voiced||T,syl*P.mx)/syl));
@@ -2992,10 +3020,12 @@ function alignCore(L,R,lines){
   const cut=[be];for(let w=W-1;w>=0;w--)cut.unshift(from[w][cut[0]]);
   return ln.n.map((_,w)=>{const s=cut[w]*S;let e=cut[w+1]*S;/* a word ends where the voice stops, not where the next one starts */
    let q=e;while(q>s+10&&act[Math.min(T-1,q-1)]<.2)q--;if(e-q>8)e=q+3;else if(w==W-1)while(e<T-1&&act[e]>.2)e++; /* a last note may fade out slowly */
-   return[a0+Math.max(0,s-3)/F,a0+Math.max(s+6,e-(w<W-1?3:0))/F]})})}
+   return[a0+Math.max(0,s-3)/F,a0+Math.max(s+6,e-(w<W-1?3:0))/F]})});
+ return{shift,lines:res}}
 /* decode the song at 16 kHz and let a worker find the words */
 let lyWk=null;
-async function lyListen(s,ls,ok){
+/* only=true: the words are already timed, just find out whether they are early or late as a whole */
+async function lyListen(s,ls,ok,only){
  if(!(s.duration<720))return null;
  /* wait for the song that is already on its way instead of loading it twice */
  for(let i=0;i<90&&!mem.has(s.id);i++){await new Promise(r=>setTimeout(r,500));if(!ok())return null}
@@ -3004,15 +3034,18 @@ async function lyListen(s,ls,ok){
  const buf=await new C(2,16000,16000).decodeAudioData(await b.arrayBuffer());if(!ok())return null;
  const L=buf.getChannelData(0).slice(),R=buf.numberOfChannels>1?buf.getChannelData(1).slice():null;
  const li=ls.map((l,i)=>({l,i})).filter(q=>q.l.x),words=li.map(q=>lyWords(q.l.x)),lines=li.map(({l,i},k)=>({t:l.t,end:Math.min(ls.slice(i+1).find(q=>q.t>l.t+.05)?.t??buf.duration,l.t+14,buf.duration),n:words[k].map(lySyl)}));
- if(!lyWk){const u=URL.createObjectURL(new Blob([alignCore.toString()+";onmessage=e=>{const{k,L,R,lines}=e.data;try{postMessage({k,r:alignCore(L,R||L,lines)})}catch(x){postMessage({k,r:null})}}"],{type:"text/javascript"}));lyWk=new Worker(u);URL.revokeObjectURL(u)}
+ if(!lyWk){const u=URL.createObjectURL(new Blob([alignCore.toString()+";onmessage=e=>{const{k,L,R,lines,only}=e.data;try{postMessage({k,r:alignCore(L,R||L,lines,only)})}catch(x){postMessage({k,r:null})}}"],{type:"text/javascript"}));lyWk=new Worker(u);URL.revokeObjectURL(u)}
  const r=await new Promise((res,rej)=>{const k=Math.random(),f=e=>{if(e.data.k!=k)return;lyWk.removeEventListener("message",f);clearTimeout(to);res(e.data.r)},to=setTimeout(()=>{lyWk?.terminate();lyWk=null;rej(new Error("Lyric timing took too long"))},60000);
-  lyWk.addEventListener("message",f);lyWk.onerror=()=>{clearTimeout(to);lyWk=null;rej(new Error("Lyric timing failed"))};lyWk.postMessage({k,L,R,lines},[L.buffer,...(R?[R.buffer]:[])])});
- if(!r||r.filter(Boolean).length<r.length*.5)return null;
- const out=ls.map(l=>({t:l.t,x:l.x,w:null}));li.forEach(({i},k)=>{if(r[k])out[i].w=words[k].map((x,j)=>({t:r[k][j][0],e:r[k][j][1],x}))});return out}
+  lyWk.addEventListener("message",f);lyWk.onerror=()=>{clearTimeout(to);lyWk=null;rej(new Error("Lyric timing failed"))};lyWk.postMessage({k,L,R,lines,only},[L.buffer,...(R?[R.buffer]:[])])});
+ if(only)return r?.shift?ls.map(l=>({...l,t:l.t+r.shift,w:l.w?.map(w=>({...w,t:w.t+r.shift,e:w.e+r.shift}))||null})):r&&ls;
+ const sh=r?.shift||0,rl=r?.lines;if(!rl||rl.filter(Boolean).length<rl.length*.5)return null;
+ const out=ls.map(l=>({t:Math.max(0,l.t+sh),x:l.x,w:null}));li.forEach(({i},k)=>{if(rl[k]){out[i].w=words[k].map((x,j)=>({t:rl[k][j][0],e:rl[k][j][1],x}));out[i].t=out[i].w[0].t}});return out.sort((a,b)=>a.t-b.t)}
 /* word timings found on this device, for songs whose saved lyrics only the uploader may change */
-const lyLoc=()=>{try{return JSON.parse(localStorage.getItem("spot_ly1")||"[]")}catch{return[]}};
-const lyLocPut=(id,v)=>{const a=lyLoc().filter(x=>x[0]!=id);a.push([id,v]);while(a.length>40)a.shift();try{localStorage.setItem("spot_ly1",JSON.stringify(a))}catch{}};
+const lyLoc=()=>{try{return JSON.parse(localStorage.getItem("spot_ly2")||"[]")}catch{return[]}};
+const lyLocPut=(id,v)=>{const a=lyLoc().filter(x=>x[0]!=id);a.push([id,v]);while(a.length>40)a.shift();try{localStorage.setItem("spot_ly2",JSON.stringify(a))}catch{}};
 const lySave=(s,d)=>setDoc(doc(db,"lyrics",s.id),lyDoc(d));
+/* word timings from before the whole-song shift was measured are worked out again */
+const lyExact=L=>lyHasW(L.synced)&&/ 2$/.test(L.source);
 const lyMine=s=>isMod()||s.ownerId==me.uid;
 /* lyrics are on screen line by line right away; this adds the exact words a moment later */
 async function lyWordsFor(s,d,L,isNew){
@@ -3020,8 +3053,10 @@ async function lyWordsFor(s,d,L,isNew){
  try{
   const loc=!isNew&&lyLoc().find(x=>x[0]==id)?.[1];
   if(loc&&lyStrip(loc)==lyStrip(d.synced))n={...d,synced:loc};
-  if(!n&&!isNew&&(d.source||"lrclib")=="lrclib"){const f=await findLyrics(s).catch(()=>null);if(f&&lyHasW(f.synced))n=f}
-  if(!n&&ok()){const ls=parseLrc(d.synced),a=await lyListen(s,ls,ok);if(a)n={...d,synced:lyMake(a),source:"lrclib, words from audio"}}
+  let src=d;
+  if(!n&&!isNew&&(d.source||"lrclib")=="lrclib"){const f=await findLyrics(s).catch(()=>null);if(f&&lyHasW(f.synced))src=f}
+  if(!n&&ok()&&src.source=="lrclib words"){const a=await lyListen(s,parseLrc(src.synced),ok,true).catch(()=>null);n={...src,...(a?{synced:lyMake(a),source:"lrclib words 2"}:{})}}
+  if(!n&&ok()){const a=await lyListen(s,parseLrc(d.synced),ok);if(a)n={...d,synced:lyMake(a),source:"lrclib, words from audio 2"}}
  }catch(e){console.warn("word timing",e)}
  if(!me)return;
  if(n&&ok()){lyr[id]=mkLy(n,s);lyRender(id)}
@@ -3036,7 +3071,7 @@ async function ensureLyrics(s){
    if(d.status!="found"&&Date.now()-(d.at?.toMillis?.()||0)>6048e5){const f=await findLyrics(s).catch(()=>null);if(f?.status=="found"){d=f;if(lyMine(s))lySave(s,f).catch(()=>{})}}}
   else{d=await findLyrics(s);isNew=true}
   const L=mkLy(d,s);lyr[id]=L;autoExplicit(s,L);lyRender(id);
-  if(L.lines&&!lyHasW(L.synced))lyWordsFor(s,d,L,isNew);else if(isNew)lySave(s,d).catch(()=>{});
+  if(L.lines&&!lyExact(L))lyWordsFor(s,d,L,isNew);else if(isNew)lySave(s,d).catch(()=>{});
  }catch(e){console.error(e);lyr[id]={status:"error"};lyRender(id)}}
 /* lyrics are fetched as soon as a song plays, whether or not they are open, and for the next song too */
 let lyWarmT=0;
@@ -3046,7 +3081,7 @@ async function rescanLyrics(s,quiet){
  if(!s)return;const id=s.id;lyr[id]={status:"loading"};lyRender(id);
  try{const d=await findLyrics(s);await lySave(s,d);
   const L=mkLy(d,s);lyr[id]=L;autoExplicit(s,L);
-  if(L.lines&&!lyHasW(L.synced)&&curId()==id)lyWordsFor(s,d,L,true);
+  if(L.lines&&!lyExact(L)&&curId()==id)lyWordsFor(s,d,L,true);
   quiet||toast(d.status=="found"?"Lyrics updated":"No lyrics found")}
  catch(e){console.error(e);lyr[id]={status:"error"};quiet||toast("Couldn't rescan lyrics")}
  lyRender(id)}
@@ -3079,7 +3114,8 @@ function lyHTML(s){
    const x=w.x.trimEnd();h+=w.k&&x.length<=14&&!/[\u0600-\u06ff\u0900-\u0dff]/.test(x)?`<span class="k" data-j="${j}">${seg(x).map(c=>`<span class="g">${esc(c)}</span>`).join("")}</span>`:`<span class="g" data-j="${j}">${esc(x)}</span>`;
    if(/\s$/.test(w.x)||j==l.w.length-1){h+="</span> ";open=false}});
   return `<div class="ll${/^\(.*\)$/.test(l.x)?" bgv":""}" data-li="${i}" data-t="${l.t}">${h}</div>`}).join("")}</div>`}
-const lyNow=()=>audio.currentTime+lyo.off+.04;
+/* the eye needs a moment, so the light runs slightly ahead of the sound */
+const lyNow=()=>audio.currentTime+lyo.off+.1;
 /* which line is being sung; runs with the player's clock and, while lyrics are open, on every frame */
 function lyTick(){
  if(panel!="ly")return;const s=song(curId()),L=s&&lyr[s.id];if(!L?.lines?.length)return;
@@ -3099,14 +3135,14 @@ function lyPaint(L){const l=L.lines[lyIdx],n=$("#lyl")?.children[lyIdx];if(!l||!
  if(l.dots){const q=ly01((t-l.t)/(l.e-l.t));[...n.children].forEach((b,i)=>{b.style.opacity=.25+.75*ly01(q*3-i);b.style.transform=lyo.fx?`scale(${1+.18*Math.sin(t*3-i*.7)})`:""});return}
  const G=n._g||(n._g=[...n.querySelectorAll("[data-j]")].map(e=>({e,w:l.w[+e.dataset.j],c:e.classList.contains("k")?[...e.children]:null})));
  for(const{e,w,c}of G){const d=w.e-w.t,p=(t-w.t)/d,held=w.k||0,tail=.22+Math.min(1.1,d*.45)+held*.5,
-   lit=t<w.t?0:t<w.e?ly01((t-w.t)/Math.min(.25,d*.6)):Math.exp(-(t-w.e)/tail*2.2),glow=lyo.fx?lit*(.42+.58*held):0;
+   lit=t<w.t?0:t<w.e?ly01((t-w.t+.06)/Math.min(.14,d*.5)):Math.exp(-(t-w.e)/tail*2.2),glow=lyo.fx?lit*(.42+.58*held):0;
   if(e._p===p||(p<-.3&&e._q===0)||(p>1&&lit<.004&&e._q===2))continue;e._p=p;e._q=p<-.3?0:p>1&&lit<.004?2:1;
-  if(!c){e.style.setProperty("--p",(-14+ly01(p)*128).toFixed(1)+"%");e.style.setProperty("--g",glow.toFixed(3));
+  if(!c){e.style.setProperty("--p",(p>0?ly01(p)*112+4:-14).toFixed(1)+"%");e.style.setProperty("--g",glow.toFixed(3));
    if(lyo.fx)e.style.transform=`translateY(${(-.035*lyEase(ly01(p*1.4))).toFixed(3)}em)`;continue}
   const N=c.length;/* swell: in with the light, out after the note ends */
   const out=t<w.e?1:Math.exp(-(t-w.e)/.28);
   c.forEach((g,i)=>{const lp=p*N-i,u=ly01(lp),near=Math.exp(-((p*N-i-.5)**2)/(2*(N*.28+.6)**2)),sw=lyo.fx?held*lyEase(ly01((lp+1.2)/2))*out*(.55+.45*near):0,sh=sw*ly01((t-w.t)/.35)*.022,f=t*31;
-   g.style.setProperty("--p",(-14+u*128).toFixed(1)+"%");g.style.setProperty("--g",(glow*(lp>-.4?.55+.45*near:0)).toFixed(3));
+   g.style.setProperty("--p",(u>0?u*114:-14).toFixed(1)+"%");g.style.setProperty("--g",(glow*(lp>-.4?.55+.45*near:0)).toFixed(3));
    g.style.transform=lyo.fx?`translate(${(Math.sin(f+i*2.1)*sh+(i+1.2)*.03*sw).toFixed(4)}em,${(-.07*sw+Math.cos(f*1.23+i*1.4)*sh).toFixed(4)}em) scale(${(1+.15*sw).toFixed(4)}) rotate(${(Math.sin(f*.9+i)*sh*60).toFixed(2)}deg)`:""})}}
 audio.addEventListener("play",()=>lyTick());audio.addEventListener("seeked",()=>{lyKeep=false;lyTick()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)lyTick()});
