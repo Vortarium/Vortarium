@@ -689,7 +689,7 @@ const app=initializeApp({apiKey:"AIzaSyAJBXi0s776qLPIOsEVKT12bLyw3GH30uc",authDo
 let db;try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager(),cacheSizeBytes:150*1048576})})}catch{db=getFirestore(app)}
 const auth=getAuth(app);
 /* every write to a song goes through these two wrappers so the local library stays in step (see "fast data layer") */
-const updateDoc=(r,d,...a)=>{const p=updateDoc0(r,d,...a);try{if(/^songs\/[^/]+$/.test(r.path)){if(d&&typeof d.coverUrl=="string")lzSet("songs",r.id,"coverUrl",d.coverUrl);if(!(d&&"views" in d))p.then(()=>reconcileSoon(),()=>{})}}catch{}return p};
+const updateDoc=(r,d,...a)=>{const p=updateDoc0(r,d,...a);try{if(/^songs\/[^/]+$/.test(r.path)){if(d&&typeof d.coverUrl=="string")lzSet("songs",r.id,"coverUrl",d.coverUrl);if(!(d&&"views" in d))p.then(()=>{slPatch(r.id,d);reconcileSoon()},()=>{})}}catch{}return p};
 const deleteDoc=r=>{const p=deleteDoc0(r);try{if(/^songs\/[^/]+$/.test(r.path))p.then(()=>dropSong(r.id),()=>{})}catch{}return p};
 /* analytics is not needed to show the app, so it loads a few seconds after startup */
 setTimeout(()=>import("https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js").then(m=>m.getAnalytics(app)).catch(()=>{}),5000);
@@ -861,11 +861,11 @@ const PL_F=["uuid","name","description","public","ownerId","songIds","createdAt"
 const READY_F={fieldFilter:{field:{fieldPath:"ready"},op:"EQUAL",value:{booleanValue:true}}};
 
 /* lazy images: reading o[field] returns what is known now and quietly asks for the rest */
-const lzMem=new Map(),LZ_TTL=6*36e5;
+const lzMem=new Map(),LZ_TTL=3*864e5;
 const lzIdb=new Promise(r=>{try{const q=indexedDB.open("mellow_img",1);q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onsuccess=()=>r(q.result);q.onerror=()=>r(null);q.onblocked=()=>r(null)}catch{r(null)}});
 const lzDbGet=async k=>{const d=await lzIdb;if(!d)return;return new Promise(r=>{try{const q=d.transaction("c").objectStore("c").get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()}catch{r()}})};
 const lzDbPut=async(k,v)=>{const d=await lzIdb;if(!d)return;try{d.transaction("c","readwrite").objectStore("c").put({v,t:Date.now()},k)}catch{}};
-(async()=>{const d=await lzIdb;if(!d)return;try{const q=d.transaction("c").objectStore("c").count();q.onsuccess=()=>{if(q.result>1500)try{d.transaction("c","readwrite").objectStore("c").clear()}catch{}}}catch{}})();
+(async()=>{const d=await lzIdb;if(!d)return;try{const q=d.transaction("c").objectStore("c").count();q.onsuccess=()=>{if(q.result>12000)try{d.transaction("c","readwrite").objectStore("c").clear()}catch{}}}catch{}})();
 const lzKey=(c,i,f)=>c+"/"+i+"/"+f;
 function lzSet(c,i,f,v){const k=lzKey(c,i,f);if(lzMem.get(k)===v)return;lzMem.set(k,v);lzDbPut(k,v)}
 const lzPeek=(c,i,f,d)=>{const k=lzKey(c,i,f);return lzMem.has(k)?lzMem.get(k):d};
@@ -905,9 +905,9 @@ function rebuildSongs(){if(!me)return;
  ready.forEach(x=>{if(cp.has(x.id)&&x.ownerId==me.uid&&!fixedT.has("d"+x.id)){fixedT.add("d"+x.id);rmQ.push(x)}});
  setSongs(ready.filter(x=>!cp.has(x.id)).sort((a,b)=>ms(b)-ms(a)));
  songsFull=true;booting=false;
- if(rmQ.length)delSongsBulk(rmQ);
+ if(rmQ.length)rmCopies(rmQ);
  built&&refresh();clearTimeout(cvT);cvT=setTimeout(fillCovers,20000)}
-function dropSong(id){songRaw.delete(id);mem.delete(id);headMem.delete(id);songsChanged()}
+function dropSong(id){songRaw.delete(id);slKeep();mem.delete(id);headMem.delete(id);songsChanged()}
 /* views only go up: a list or cached copy from before the last view must not turn the number back */
 const keepViews=o=>{const v=viewsOf(songRaw.get(o.id));if(v>viewsOf(o))o.views=v};
 function ingestSongsRest(list,t0){
@@ -919,14 +919,63 @@ function ingestSongsSdk(snap){let any=false;
   if(typeof x.coverUrl=="string")lzSet("songs",id,"coverUrl",x.coverUrl);
   keepViews(x);songRaw.set(id,x);any=true});
  if(any)songsChanged()}
-async function reconcileSongs(){if(recBusy||!me)return;recBusy=true;const t0=Date.now(),tk=bootTok;
- try{const l=await restList("songs",SONG_F,READY_F);if(tk==bootTok)ingestSongsRest(l,t0)}
+/* ----- the song list is kept on this device -----
+   Firebase counts every document it sends, and there are thousands of songs. The full list is only downloaded once a day; in between
+   the app asks for songs added since, for the most viewed ones (fresh numbers) and for the total, which together cost a few dozen reads. */
+const SL_FULL=864e5,slDb=()=>new Promise(r=>{const no=setTimeout(()=>r(null),2000);try{const q=indexedDB.open("spot_songs",1);q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onsuccess=()=>{clearTimeout(no);r(q.result)};q.onerror=q.onblocked=()=>r(null)}catch{r(null)}});
+const slIO=(mode,f)=>slDb().then(d=>d&&new Promise(r=>{const no=setTimeout(()=>r(null),4000),end=v=>{clearTimeout(no);r(v);try{d.close()}catch{}};try{const q=f(d.transaction("c",mode).objectStore("c"));q.onsuccess=()=>end(q.result);q.onerror=()=>end(null)}catch{end(null)}}));
+let slAt=0,slTop=0,slChk=0,slT=0;
+const slTs=t=>({toMillis:()=>t,toDate:()=>new Date(t),seconds:Math.floor(t/1000),nanoseconds:0});
+function slKeep(){clearTimeout(slT);slT=setTimeout(()=>{if(!me||!slAt||!songRaw.size)return;
+ const l=[...songRaw.values()].map(x=>{const o={id:x.id};for(const f of SONG_F)if(x[f]!=null)o[f]=f=="createdAt"?x[f].toMillis?.()||0:x[f];return o});slIO("readwrite",s=>s.put({l,at:slAt},"all"))},6000)}
+const slMerge=l=>{let any=false;for(const o of l){const p=songRaw.get(o.id);if(p?._src=="sdk")continue;if(!p||SONG_F.some(f=>f!="createdAt"&&JSON.stringify(p[f])!==JSON.stringify(o[f]))){mkLazy(o,"songs","coverUrl",PH_IMG);keepViews(o);songRaw.set(o.id,o);any=true}}if(any)songsChanged()};
+async function songsFullLoad(t0,ok){const l=await restList("songs",SONG_F);if(!ok())return;slAt=slTop=slChk=Date.now();ingestSongsRest(l,t0);slKeep()}
+/* start: show the saved list at once, then look for changes */
+async function songsStart(t0,ok){
+ const c=await slIO("readonly",s=>s.get("all"));if(!ok())return;
+ if(c?.l?.length){slAt=c.at;c.l.forEach(o=>{if(o.createdAt)o.createdAt=slTs(o.createdAt)});ingestSongsRest(c.l,t0);songsSync(ok).catch(e=>console.warn("song changes",e));return}
+ await songsFullLoad(t0,ok)}
+/* songs deleted by others: compare how many there are per stretch of time and only look closer where the numbers differ */
+async function slGone(ok){
+ const R=(a,b)=>({compositeFilter:{op:"AND",filters:[["GREATER_THAN_OR_EQUAL",a],["LESS_THAN",b]].map(([op,t])=>({fieldFilter:{field:{fieldPath:"createdAt"},op,value:{timestampValue:new Date(t).toISOString()}}}))}}),from=[{collectionId:"songs"}];
+ const count=async(a,b)=>+(await restPost(":runAggregationQuery",{structuredAggregationQuery:{structuredQuery:{from,where:R(a,b)},aggregations:[{alias:"n",count:{}}]}}))[0].result.aggregateFields.n.integerValue;
+ const end=Date.now()-3e5,here=[...songRaw.values()].map(x=>[ms(x),x.id]).filter(x=>x[0]>0&&x[0]<end).sort((a,b)=>a[0]-b[0]);let asked=0,drop=[];if(!here.length)return true;
+ const look=async(l,a,b,n)=>{if(n==l.length||!ok())return true;if(++asked>60)return false;
+  const mid=l[l.length>>1]?.[0];
+  if(l.length<=50||mid<=a){const r=(await restPost(":runQuery",{structuredQuery:{from,select:{fields:SONG_F.map(f=>({fieldPath:f}))},where:R(a,b)}})).filter(x=>x.document).map(x=>fdoc(x.document)),have=new Set(r.map(x=>x.id));if(!ok())return true;drop.push(...l.filter(x=>!have.has(x[1])).map(x=>x[1]));slMerge(r);return true}
+  const k=await count(a,mid),L=l.filter(x=>x[0]<mid),R_=l.filter(x=>x[0]>=mid);return await look(L,a,mid,k)&&await look(R_,mid,b,n-k)};
+ const full=await look(here,0,end,await count(0,end));if(drop.length&&ok()){drop.forEach(i=>{songRaw.delete(i);mem.delete(i);headMem.delete(i)});songsChanged()}return full}
+async function songsSync(ok=()=>true){
+ const t0=Date.now();if(t0-slAt>SL_FULL)return songsFullLoad(t0,ok);
+ const q=s=>restPost(":runQuery",{structuredQuery:{from:[{collectionId:"songs"}],select:{fields:SONG_F.map(f=>({fieldPath:f}))},...s}}).then(a=>a.filter(x=>x.document).map(x=>fdoc(x.document)));
+ let mx=0;songRaw.forEach(x=>{if(x._src!="sdk")mx=Math.max(mx,ms(x))});slChk=t0;
+ /* ten minutes of overlap: an upload gets its date when it starts and shows up when it is done */
+ const nu=await q({where:{fieldFilter:{field:{fieldPath:"createdAt"},op:"GREATER_THAN",value:{timestampValue:new Date(Math.max(0,mx-6e5)).toISOString()}}},orderBy:[{field:{fieldPath:"createdAt"}}]});if(!ok())return;slMerge(nu);
+ if(t0-slTop>18e5){slTop=t0;const top=await q({orderBy:[{field:{fieldPath:"views"},direction:"DESCENDING"}],limit:40});if(!ok())return;slMerge(top)}
+ if(!await slGone(ok)&&ok()&&t0-slAt>36e5)return songsFullLoad(t0,ok);if(!ok())return;
+ slKeep()}
+/* a change made here shows at once, without asking for the whole list again */
+function slPatch(id,d){const x=songRaw.get(id);if(!x)return;for(const k in d){const v=d[k];if(SONG_F.includes(k)&&k!="createdAt"&&(v===null||typeof v!="object"||Array.isArray(v)))x[k]=v}songsChanged();slKeep()}
+/* a song that won't load may have been deleted by somebody: then take it off the list */
+async function songGone(id){try{const r=await restPost(":batchGet",{documents:[FS_NAME+"songs/"+id],mask:{fieldPaths:["ready"]}});if(r.some(x=>x.missing)){dropSong(id);slKeep();return true}}catch{}return false}
+
+/* the saved list can be a little old: look these songs up on the server before acting on them (one read each) */
+async function slFresh(ids){ids=[...new Set(ids)];
+ for(let a=0;a<ids.length;a+=100){const r=await restPost(":batchGet",{documents:ids.slice(a,a+100).map(i=>FS_NAME+"songs/"+i),mask:{fieldPaths:SONG_F}});
+  for(const x of r){if(x.missing)dropSong(x.missing.slice(x.missing.lastIndexOf("/")+1));else if(x.found){const o=fdoc(x.found);slPatch(o.id,o)}}}
+ clearTimeout(rbT);rebuildSongs()}
+/* "Song (2)" is only deleted as a copy if the original is still there right now */
+async function rmCopies(l){const k=x=>nbT(x.title)+"|"+aKeyOf(sArtOf(x)),ks=new Set(l.map(k)),grp=()=>[...songRaw.values()].filter(x=>x.ready&&ks.has(k(x)));
+ try{await slFresh(grp().map(x=>x.id))}catch{l.forEach(x=>fixedT.delete("d"+x.id));return}
+ const cp=copyIds(grp()),rm=l.filter(x=>songRaw.has(x.id)&&cp.has(x.id));if(rm.length)await delSongsBulk(rm)}
+async function reconcileSongs(){if(recBusy||!me)return;recBusy=true;const tk=bootTok;
+ try{await songsSync(()=>tk==bootTok)}
  catch(e){console.warn("library refresh failed",e)}
  finally{recBusy=false}}
 const reconcileSoon=()=>{clearTimeout(recT);recT=setTimeout(reconcileSongs,1200)};
-/* songs added, renamed or removed by other people show up within a minute even when they are not among the newest */
-setInterval(()=>{if(!document.hidden&&me&&built)reconcileSongs()},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me&&built)reconcileSoon()});
+/* new songs arrive live; this catches up on the rest every ten minutes */
+setInterval(()=>{if(!document.hidden&&me&&built)reconcileSongs()},6e5);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me&&built&&Date.now()-slChk>6e5)reconcileSoon()});
 
 async function chunkRest(id,j,tok){
  const url=FS_REST+"/songs/"+id+"/chunks/"+String(j).padStart(4,"0");
@@ -1184,9 +1233,9 @@ onAuthStateChanged(auth,u=>{
    unsubs.push(onSnapshot(collection(db,"public_playlists"),s=>{pubPl=s.docs.map(d=>{const x={id:d.id,...d.data()};if(typeof x.coverUrl=="string")lzSet("public_playlists",x.id,"coverUrl",x.coverUrl);return x});mergePl()},e=>toast(fsMsg(e))))};
   quick?go():idle(go)};
  /* if the fast start ever fails, fall back to the plain listeners */
- const startLegacy=()=>{startFull(1);unsubs.push(onSnapshot(collection(db,"songs"),s=>{songRaw=new Map(s.docs.map(d=>{const x={id:d.id,...d.data()};if(typeof x.coverUrl=="string")lzSet("songs",x.id,"coverUrl",x.coverUrl);return[x.id,x]}));songsChanged()}))};
+ const startLegacy=()=>{startFull(1);if(songRaw.size)return;unsubs.push(onSnapshot(collection(db,"songs"),s=>{songRaw=new Map(s.docs.map(d=>{const x={id:d.id,...d.data()};if(typeof x.coverUrl=="string")lzSet("songs",x.id,"coverUrl",x.coverUrl);return[x.id,x]}));songsChanged()}))};
  const bootRest=()=>{const t0=Date.now();
-  const sP=restList("songs",SONG_F,READY_F).then(l=>{if(live())ingestSongsRest(l,t0)});
+  const sP=songsStart(t0,live);
   const uP=restList("users",USER_F).then(l=>{if(!live())return;
    l.forEach(o=>{if(users[o.id]?._full)return;users[o.id]=mkLazy(o,"users","photoUrl","")});usersFull=true;upd()});
   const pP=restList("public_playlists",PL_F).then(l=>{if(!live())return;pubPl=l.map(o=>mkLazy(o,"public_playlists","coverUrl",""));mergePl()});
@@ -1522,43 +1571,91 @@ let srMore=false;
 function appendRows(a,b){const html=shown.slice(a,b).map((x,k)=>rowHTML(x,a+k)).join(""),sb=document.querySelector("#main .selbar");sb?sb.insertAdjacentHTML("beforebegin",html):$("#main").insertAdjacentHTML("beforeend",html)}
 function moreRows(){const n=view.n||10;if(n>=shown.length)return false;view.n=n+10;appendRows(n,view.n);return true}
 function fillMore(){const mb=$("#mainbox");let i=0;while(i++<6&&mb.scrollHeight<=mb.clientHeight+300&&moreRows());}
-/* ---------- searching by lyrics ----------
-   The words of every saved song text are kept on this device, so searching itself never waits for the server. They are collected quietly
-   after signing in, a few hundred songs at a time. Each part can be searched as soon as it is there and is remembered, so an
-   interrupted download goes on where it stopped. Afterwards only texts that were added or changed are asked for. */
-const lsx=new Map();let lsWhy="",lsRaw=new Map(),lsAt=0,lsFull=0,lsCur="",lsDone=false,lsInit=false,lsChk=0,lsErr=0,lsP=null,lsKey="",lsHit=new Map();
-/* the browser's storage may refuse or never answer; then it just isn't remembered */
-const lsDb=()=>new Promise(r=>{const no=setTimeout(()=>r(null),2000);try{const q=indexedDB.open("spot_lyrics",1);q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onsuccess=()=>{clearTimeout(no);r(q.result)};q.onerror=q.onblocked=()=>r(null)}catch{r(null)}});
-const lsIO=(mode,f)=>lsDb().then(d=>d&&new Promise(r=>{const no=setTimeout(()=>r(null),4000),end=v=>{clearTimeout(no);r(v);try{d.close()}catch{}};try{const q=f(d.transaction("c",mode).objectStore("c"));q.onsuccess=()=>end(q.result);q.onerror=()=>end(null)}catch{end(null)}}));
-const lsKeep=()=>lsIO("readwrite",s=>s.put({t:[...lsRaw],at:lsAt,full:lsFull,cur:lsCur,done:lsDone},"all2"));
 /* capitals, accents, apostrophes and punctuation don't matter: "Don't" = "dont" */
 const lsNorm=t=>String(t||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f'’‘`´]/g,"").replace(/[^\p{L}\p{N}\p{M}]+/gu," ").trim();
 function lsPut(id,plain){const ls=[],off=[];let n=" ";for(const l of String(plain||"").split("\n")){const x=lsNorm(l);if(!x)continue;ls.push(l.trim());off.push(n.length);n+=x+" "}if(ls.length)lsx.set(id,{ls,off,n});else lsx.delete(id)}
-/* one request with a time limit; tries again with a smaller part when the connection is slow */
-async function lsAsk(q,n){let err;
- for(let t=0;t<4;t++){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),12000+t*6000),lim=Math.max(25,n>>t);
-  try{const tok=await auth.currentUser.getIdToken(t>0&&/401/.test(err?.message||"")),r=await fetch(FS_REST+":runQuery",{method:"POST",signal:ac.signal,headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify({structuredQuery:{from:[{collectionId:"lyrics"}],select:{fields:["status","plain","at"].map(f=>({fieldPath:f}))},...q,limit:lim}})});
-   if(!r.ok)throw new Error("HTTP "+r.status);const a=(await r.json()).filter(x=>x.document);return{docs:a.map(x=>fdoc(x.document)),last:a.length?a[a.length-1].document.name:"",end:a.length<lim}}
-  catch(e){err=e}finally{clearTimeout(to)}
-  if(!me)break;await new Promise(r=>setTimeout(r,400*2**t))}
+/* ---------- searching by lyrics ----------
+   Searching never asks the server. All lyrics travel in a few "packs": documents in the lyrics collection that each hold the words of up to
+   a couple of thousand songs, compressed. A device reads each pack once and keeps it, so 5,000 songs cost a handful of reads instead of 5,000.
+   Packs are made by the app itself: the uploader's account packs its own songs, the Vortarium account packs everybody's. */
+const lsx=new Map();let lsRaw=new Map(),lsPk=new Set(),lsNames=[],lsInit=false,lsSeen=false,lsChk=0,lsErr=0,lsWhy="",lsP=null,lsKey="",lsHit=new Map(),lsGo=null,lsBase=0;
+/* the browser's storage may refuse or never answer; then it just isn't remembered */
+const lsDb=()=>new Promise(r=>{const no=setTimeout(()=>r(null),2000);try{const q=indexedDB.open("spot_lyrics",1);q.onupgradeneeded=()=>q.result.createObjectStore("c");q.onsuccess=()=>{clearTimeout(no);r(q.result)};q.onerror=q.onblocked=()=>r(null)}catch{r(null)}});
+const lsIO=(mode,f)=>lsDb().then(d=>d&&new Promise(r=>{const no=setTimeout(()=>r(null),4000),end=v=>{clearTimeout(no);r(v);try{d.close()}catch{}};try{const q=f(d.transaction("c",mode).objectStore("c"));q.onsuccess=()=>end(q.result);q.onerror=()=>end(null)}catch{end(null)}}));
+const lsKeep=()=>lsIO("readwrite",s=>s.put({t:[...lsRaw],pk:[...lsPk],names:lsNames,seen:lsSeen,base:lsBase},"p3"));
+/* a chorus only has to be found once */
+const lsSlim=t=>{const k=new Set();return String(t||"").split("\n").map(l=>l.trim()).filter(l=>{const n=lsNorm(l);return n&&!k.has(n)&&k.add(n)}).join("\n")};
+const lsSet=(id,t)=>{lsRaw.set(id,t);lsPut(id,t);lsKey=""};
+/* lyrics that were just found or changed can be searched right away and go into the next pack */
+function lsNew(id,d){const t=d.status=="found"?lsSlim(d.plain||lyStrip(d.synced).replace(/\[[^\]]*\]\s*/g,"")):"";if(lsRaw.get(id)===t||!t&&!lsRaw.has(id))return;lsSet(id,t);lsPk.delete(id)}
+const lsB64=u=>{let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)};
+const lsPipe=async(b,T)=>new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new T("gzip"))).arrayBuffer());
+const LSP="_pack1_",lsCan=()=>"CompressionStream" in window;
+const lsWait=ms=>new Promise(r=>setTimeout(r,ms));
+/* one request with a time limit */
+async function lsAsk(path,body){let err;
+ for(let t=0;t<3;t++){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);
+  try{const tok=await auth.currentUser.getIdToken(err?.code==401),r=await fetch(FS_REST+path,{method:"POST",signal:ac.signal,headers:{Authorization:"Bearer "+tok,"Content-Type":"application/json"},body:JSON.stringify(body)});
+   if(!r.ok){const e=new Error("HTTP "+r.status);e.code=r.status;throw e}return await r.json()}
+  catch(e){err=e;if(e.code==429||e.code==403)break}finally{clearTimeout(to)}
+  if(!me)break;await lsWait(500*2**t)}
  throw err||new Error("signed out")}
-function lsTake(docs){for(const d of docs){const p=d.status=="found"?d.plain||"":"";p?lsRaw.set(d.id,p):lsRaw.delete(d.id);lsPut(d.id,p);lsAt=Math.max(lsAt,d.at?.toMillis?.()||0)}lsKey=""}
-const lsShow=()=>{if(view.t=="search"&&view.q)sr()};
+async function lsPacks(){
+ if(!lsCan())throw new Error("this browser is too old for lyric search");
+ for(;;){const last=lsNames[lsNames.length-1],r=await lsAsk(":runQuery",{structuredQuery:{from:[{collectionId:"lyrics"}],orderBy:[{field:{fieldPath:"__name__"}}],startAt:{values:[{referenceValue:FS_NAME+"lyrics/"+(last||LSP)}],before:!last},endAt:{values:[{referenceValue:FS_NAME+"lyrics/_pack1`"}],before:true},limit:10}}),a=r.filter(x=>x.document).map(x=>fdoc(x.document));
+  for(const d of a){lsNames.push(d.id);
+   try{const l=JSON.parse(new TextDecoder().decode(await lsPipe(Uint8Array.from(atob((d.synced||"")+(d.plain||"")),c=>c.charCodeAt(0)),DecompressionStream))),all=(users[d.by]?.username||"").toLowerCase()=="vortarium";
+    /* an uploader can only speak for their own songs */
+    for(const[id,t]of l)if(typeof t=="string"&&(all||songRaw.get(id)?.ownerId==d.by)){lsSet(id,t);lsPk.add(id)}}
+   catch(e){console.warn("lyrics pack",d.id,e)}}
+  if(a.length){await lsKeep();lsShow()}
+  if(a.length<10)break}
+ lsSeen=true}
+async function lsPublish(ids){
+ const put=async l=>{if(!l.length)return;const b=lsB64(await lsPipe(JSON.stringify(l.map(i=>[i,lsRaw.get(i)])),CompressionStream));
+  if(b.length>590000){const h=l.length>>1;await put(l.slice(0,h));return put(l.slice(h))}
+  const n=LSP+String(Date.now()).padStart(14,"0")+"_"+Math.random().toString(36).slice(2,8),h=Math.min(295000,b.length);
+  /* wait for the server: a write that only sits in this browser would be lost to the others */
+  await lsAsk(":commit",{writes:[{update:{name:FS_NAME+"lyrics/"+n,fields:{status:{stringValue:"pack"},source:{stringValue:"pack"},by:{stringValue:me.uid},synced:{stringValue:b.slice(0,h)},plain:{stringValue:b.slice(h)}}},updateTransforms:[{fieldPath:"at",setToServerValue:"REQUEST_TIME"}],currentDocument:{exists:false}}]});
+  lsNames.push(n);l.forEach(i=>lsPk.add(i));await lsWait(5)};
+ await put(ids);lsNames.sort();await lsKeep()}
+/* collect the words of songs that are in no pack yet: saved lyrics from Firebase, 100 songs per request; the rest from LRCLIB */
+async function lsBuild(){
+ const mod=isMod(),my=songs.filter(s=>mod||s.ownerId==me.uid);if(!my.length||!lsCan())return;
+ const todo=my.filter(s=>!lsRaw.has(s.id)),total=my.length,web=[];let fb=true,since=0;
+ const note=()=>{lsGo={n:total-my.filter(s=>!lsRaw.has(s.id)).length,total}},step=async()=>{note();lsShow();await lsKeep()};
+ const send=async()=>{if(!lsSeen)return;const l=my.filter(s=>lsRaw.has(s.id)&&!lsPk.has(s.id)).map(s=>s.id);if(l.length)await lsPublish(l)};
+ for(let i=0;i<todo.length;i+=100){const part=todo.slice(i,i+100);if(!me)return;
+  if(fb)try{const r=await lsAsk(":batchGet",{documents:part.map(s=>FS_NAME+"lyrics/"+s.id),mask:{fieldPaths:["status","plain"]}}),got=new Map(r.filter(x=>x.found).map(x=>{const d=fdoc(x.found);return[d.id,d]}));
+    for(const s of part){const d=got.get(s.id);d?lsSet(s.id,d.status=="found"?lsSlim(d.plain):""):web.push(s)}await step();continue}catch(e){if(!me)return;fb=false;console.warn("lyrics from Firebase stopped",e)}
+  web.push(...part)}
+ if(todo.length)await send().catch(e=>console.warn("lyrics pack",e));
+ let nx=0,bad=0;await Promise.all([0,1,2].map(async()=>{while(nx<web.length&&bad<8&&me){const s=web[nx++];
+  try{const d=await findLyrics(s);lsSet(s.id,d.status=="found"?lsSlim(d.plain):"");bad=0;if(++since%50==0)await step()}catch{bad++;nx<web.length&&web.push(s);await lsWait(1500*bad)}
+  await lsWait(120)}}));
+ if(!me)return;if(web.length)await step();await send();
+ /* many small packs: the Vortarium account folds them into a few big ones */
+ if(mod&&lsNames.length>Math.max(20,lsBase*2)&&lsSeen){const old=lsNames.slice();lsNames=[];await lsPublish([...lsRaw.keys()].filter(i=>songRaw.has(i)));
+  await lsAsk(":commit",{writes:old.map(n=>({delete:FS_NAME+"lyrics/"+n}))});lsBase=lsNames.length;await lsKeep()}}
+const lsShow=()=>{if(view.t=="search"&&view.q){const a=document.activeElement;sr();a?.focus?.()}};
 function lsLoad(force){
- if(lsP||!me||(!force&&(lsDone&&Date.now()-lsChk<6e4||Date.now()-lsErr<3e4)))return lsP;
- return lsP=(async()=>{
+ if(lsP||!me||!songs.length||!force&&Date.now()-Math.max(lsChk,lsErr)<6e5)return lsP;
+ return lsP=(async()=>{lsWhy="";
   try{
-   if(!lsInit){lsInit=true;const c=await lsIO("readonly",s=>s.get("all2"));if(c&&Date.now()-c.full<12096e5){lsRaw=new Map(c.t);for(const[id,p]of c.t)lsPut(id,p);lsAt=c.at;lsFull=c.full;lsCur=c.cur;lsDone=c.done;lsKey="";lsShow()}}
-   if(!lsDone){if(!lsCur)lsFull=Date.now();
-    for(;;){const g=await lsAsk({orderBy:[{field:{fieldPath:"__name__"}}],...(lsCur?{startAt:{values:[{referenceValue:lsCur}],before:false}}:{})},200);
-     lsTake(g.docs);if(g.last)lsCur=g.last;if(g.end)lsDone=true;lsErr=0;lsKeep();if(lsDone)break;lsShow()}}
-   else{let at=lsAt;for(;;){const g=await lsAsk({where:{fieldFilter:{field:{fieldPath:"at"},op:"GREATER_THAN",value:{timestampValue:new Date(at).toISOString()}}},orderBy:[{field:{fieldPath:"at"}}]},200);lsTake(g.docs);if(g.docs.length)lsKeep();if(g.end||lsAt<=at)break;at=lsAt}}
-   lsErr=0;lsChk=Date.now()
-  }catch(e){console.warn("lyric search",e);lsErr=Date.now();lsWhy=e.name=="AbortError"?"timed out":String(e.message||e).slice(0,60)}
-  lsP=null;lsShow()})()}
-setTimeout(function f(){me&&built&&songs.length?lsLoad():setTimeout(f,2500)},4000);
-/* under the results: says when the list is still growing or when loading failed */
-const lsNote=()=>lsDone?"":lsP?`<div class="lsn"><i></i>Still collecting lyrics${lsx.size?` (${lsx.size.toLocaleString()} songs so far)`:""}…</div>`:lsErr?`<div class="lsn">Couldn't load all lyrics (${esc(lsWhy)}). <button id="lsretry">Try again</button></div>`:"";
+   if(!lsInit){lsInit=true;const c=await lsIO("readonly",s=>s.get("p3"));
+    if(c){lsPk=new Set(c.pk);lsNames=c.names;lsSeen=c.seen;lsBase=c.base|0;for(const[id,t]of c.t)lsSet(id,t)}
+    else{/* what the previous version had already collected */const o=await lsIO("readonly",s=>s.get("all2"));for(const[id,t]of o?.t||[])lsSet(id,lsSlim(t))}lsShow()}
+   let er=null;try{await lsPacks()}catch(e){er=e}
+   try{await lsBuild()}catch(e){er=er||e}
+   if(er)throw er;lsErr=0;lsChk=Date.now()
+  }catch(e){console.warn("lyric search",e);lsErr=Date.now();lsWhy=e.code==429?"429":e.name=="AbortError"?"timed out":String(e.message||e).slice(0,60)}
+  lsP=null;lsGo=null;lsShow()})()}
+setTimeout(function f(){me&&built&&songs.length&&usersFull?lsLoad():setTimeout(f,2500)},4000);
+setInterval(()=>{if(me&&built&&!document.hidden)lsLoad()},6e5);
+/* under the results: how far collecting is, or what went wrong */
+const lsNote=()=>lsGo&&lsGo.n<lsGo.total?`<div class="lsn"><i></i>Collecting lyrics for search: ${lsGo.n.toLocaleString()} of ${lsGo.total.toLocaleString()} songs. This only has to happen once.</div>`
+ :lsP&&!lsx.size?`<div class="lsn"><i></i>Loading lyrics…</div>`
+ :lsErr?`<div class="lsn">${lsWhy=="429"?"Firebase's free daily limit is used up, so newer lyrics can't be loaded until it resets around midnight Pacific time.":`Couldn't load all lyrics (${esc(lsWhy)}).`} <button id="lsretry">Try again</button></div>`:"";
 /* -> Map(song id -> the line that matches). First the exact words in a row; with 3 words or more also nearly right ones */
 function lsFind(q){
  const s=lsNorm(q);if(s.length<(lyCJK.test(s)?2:3)||!lsx.size)return new Map();if(s==lsKey)return lsHit;
@@ -1599,7 +1696,7 @@ const sec=(t,arr,key,first)=>`<div class="sec" ${first?'style="margin-top:12px"'
  if($("#hdr").dataset.sf!=f+"|"){$("#hdr").innerHTML=hd;$("#hdr").dataset.sf=f+"|"}
  const parts=[[sS,s,"songs","Songs",x=>srRows(x,sHit)],[lS,ly,"lyrics","Found in lyrics",x=>srRows(x,hit)],[pS,p,"playlists","Playlists",x=>plCards(x)],[arS,ar,"artists","Artists",x=>artistCards(x)],[uS,u,"users","Profiles",x=>`<div class="grid">${x.map(y=>`<div class="card" data-u="${y.id}"><div style="display:flex;justify-content:center;margin-bottom:12px">${avatar(y).replace('class="av"','class="av round" style="width:100%;height:auto;aspect-ratio:1;font-size:56px"')}</div><div class="t">${esc(y.displayName||y.username||"")}</div><div class="s">Profile • @${esc(y.username||"")}${y.id==me.uid?" (you)":""}</div></div>`).join("")}</div>`]];
  let first=true;const out=parts.filter(x=>x[0].length).map(([l,all,key,t,fn])=>{const h=sec(t,all,key,first)+fn(l);first=false;return h}).join("");
- el.innerHTML=(out||(lsP&&!lsDone?"":`<div class="empty"><b>No results for "${esc(view.q)}"</b>Check the spelling or try a different word.</div>`))+lsNote();{const b=$("#lsretry");if(b)b.onclick=()=>{lsLoad(true);sr()}}
+ el.innerHTML=(out||(lsP&&!lsx.size||lsGo?"":`<div class="empty"><b>No results for "${esc(view.q)}"</b>Check the spelling or try a different word.</div>`))+lsNote();{const b=$("#lsretry");if(b)b.onclick=()=>{lsLoad(true);sr()}}
 }
 
 /* ---------- click handling ---------- */
@@ -2304,10 +2401,11 @@ async function doUpload(list,o,prog){
  if(!songsFull)throw new Error("Still loading the library, try again in a moment.");
  /* a song only counts as a repeat when its title (numbers like (1) ignored) AND its artists match a song already on the server or earlier in this batch; the same file name alone is not enough. Repeats are not uploaded again: in playlist mode the song that already exists is used instead. */
  const idk=(t,a)=>nbT(t)+"|"+aKeyOf(a),have=new Map(),todo=[],idOf=new Map(),first=new Map(),alias=new Map(),fKeys=new Map();let dup=0;
- [...songs].sort((a,b)=>DUPN.test(a.title)-DUPN.test(b.title)).forEach(x=>{const k=idk(x.title,sArtOf(x));if(!have.has(k))have.set(k,x.id)});
- toast("Checking for repeats…",1);
+ toast("Checking for repeats…",1);if(Date.now()-slChk>2e4)await songsSync().catch(()=>{});
+ const index=()=>{clearTimeout(rbT);rebuildSongs();have.clear();[...songs].sort((a,b)=>DUPN.test(a.title)-DUPN.test(b.title)).forEach(x=>{const k=idk(x.title,sArtOf(x));if(!have.has(k))have.set(k,x.id)})};index();
  await pool(list,12,async f=>{let t={};if(!f._m)try{t=await readTags(f)||{};const w=await readOwn(f);if(w)f._own={...w,...ownTags(w,t)}}catch{}
   const base=f._own?.title||f._m?.title||f.name.replace(/\.[^.]+$/,""),a1=f._own?[...f._own.artists,...o.artists]:f._m?.artists;fKeys.set(f,[idk(base,a1||buildArtists(f.name,t,o.artists)),idk(base,a1||buildArtists(f.name,t,[]))])});
+ {const hs=list.flatMap(f=>fKeys.get(f).map(k=>have.get(k)).filter(Boolean));if(hs.length)try{await slFresh(hs);index()}catch{}}
  for(const f of list){const ks=fKeys.get(f),hit=ks.map(k=>have.get(k)).find(Boolean);
   if(hit){dup++;idOf.set(f,hit);continue}
   const fk=ks.find(k=>first.has(k));if(fk){dup++;alias.set(f,first.get(fk));continue}
@@ -2331,6 +2429,7 @@ async function doUpload(list,o,prog){
    if(groups.length){await Promise.all(groups.slice(0,-1).map(g=>send(g,false)));await send(groups[groups.length-1],true)}else await updateDoc(r,{ready:true});
    if(own?.lyrics)setDoc(doc(db,"lyrics",r.id),lyDoc({status:"found",...own.lyrics})).catch(()=>{});
    idOf.set(file,r.id);done++;
+   if(!songRaw.get(r.id)?.ready){const ttl=clean(file._m?.title||(todo.length==1&&o.title)||own?.title||clean(file.name).replace(/\.[^.]+$/,"")),x={id:r.id,title:ttl,key:keyOf(own?file.name.replace(/^\d{3,} - /,""):file.name),ownerId:o.asUid||me.uid,artists,artist:artists.join(", "),explicit:!!o.explicit||!!own?.explicit,...(o.batch?{imp:o.batch}:{}),coverUrl:cu,duration:d,size:file.size,mime:file.type||MIME[ext]||"audio/mpeg",chunkCount:N,ready:true,createdAt:slTs(Date.now())};lzSet("songs",r.id,"coverUrl",cu);songRaw.set(r.id,x);songsChanged();slKeep()}
   }catch(e){fail++;console.error(file.name,e)}
   prog(++n,todo.length);
  });
@@ -2675,7 +2774,7 @@ async function loadCur(){const s=song(queue[qi]);if(!s)return;const tok=++loadTo
  if(!cached&&await tryProgressive(s,tok))return;
  if(tok!=loadTok)return;
  let tt;if(!cached)tt=setTimeout(()=>toast("Loading…",1),350);
- let b;try{b=await getBlob(s.id)}catch(e){clearTimeout(tt);if(tok==loadTok)toast("Couldn't load this song: "+e.message);return}
+ let b;try{b=await getBlob(s.id)}catch(e){clearTimeout(tt);if(tok==loadTok)toast(await songGone(s.id)?"This song was deleted":"Couldn't load this song: "+e.message);return}
  clearTimeout(tt);if($("#toast").textContent=="Loading…")$("#toast").style.display="none";
  if(tok!=loadTok)return;
  const old=cur;cur=URL.createObjectURL(b);audio.src=cur;if(old)URL.revokeObjectURL(old);
@@ -2853,11 +2952,15 @@ async function manualCover(s){
  toast("Looking for cover art…",1);
  try{toast(await autoCover(s)?"Cover art updated":"No matching cover found")}catch(e){console.error(e);toast("Couldn't reach the cover service")}}
 const cvTry=(()=>{try{return JSON.parse(localStorage.getItem("cvTry")||"{}")}catch{return{}}})();
+const cvHas=new Set((()=>{try{return(localStorage.getItem("cvHas")||"").split(",").filter(Boolean)}catch{return[]}})());
 let cvBusy=false,cvT=0,cvPause=0;
 /* your own songs: missing covers are found automatically, and automatic covers are redone when the song gets renamed (by you or the moderator) */
 async function fillCovers(){
  if(cvBusy||!me||!songs.length||Date.now()<cvPause)return;cvBusy=true;
- try{await lzLoad("songs","coverUrl",songs.filter(mine).map(s=>s.id));const todo=songs.filter(s=>mine(s)&&((!s.coverUrl&&cvTry[s.id]!=cvSig(s))||(s.coverAuto&&s.coverFor&&s.coverFor!=cvSig(s)&&cvTry[s.id]!=cvSig(s)))).slice(0,25);
+ /* only songs not checked before, 60 at a time: looking at every own cover would cost one read per song */
+ try{const nw=songs.filter(s=>mine(s)&&!s.coverAuto&&cvTry[s.id]!=cvSig(s)&&!cvHas.has(s.id.slice(0,8))).slice(0,60);await lzLoad("songs","coverUrl",nw.map(s=>s.id));
+  for(const s of nw)if(s.coverUrl&&s.coverUrl!=PH_IMG)cvHas.add(s.id.slice(0,8));if(nw.length)try{localStorage.setItem("cvHas",[...cvHas].join(","))}catch{}
+  const todo=[...nw.filter(s=>!s.coverUrl),...songs.filter(s=>mine(s)&&s.coverAuto&&s.coverFor&&s.coverFor!=cvSig(s)&&cvTry[s.id]!=cvSig(s))].slice(0,25);
   await pool(todo,1,async s=>{if(Date.now()<cvPause)return;try{await autoCover(s,true);cvTry[s.id]=cvSig(s)}catch(e){console.warn("cover",s.title,e);cvPause=Date.now()+5*60*1000}});
   if(todo.length)try{localStorage.setItem("cvTry",JSON.stringify(cvTry))}catch{}}
  finally{cvBusy=false}}
@@ -3043,7 +3146,7 @@ async function lyListen(s,ls,ok,only){
 /* word timings found on this device, for songs whose saved lyrics only the uploader may change */
 const lyLoc=()=>{try{return JSON.parse(localStorage.getItem("spot_ly2")||"[]")}catch{return[]}};
 const lyLocPut=(id,v)=>{const a=lyLoc().filter(x=>x[0]!=id);a.push([id,v]);while(a.length>40)a.shift();try{localStorage.setItem("spot_ly2",JSON.stringify(a))}catch{}};
-const lySave=(s,d)=>setDoc(doc(db,"lyrics",s.id),lyDoc(d));
+const lySave=(s,d)=>{lsNew(s.id,d);return setDoc(doc(db,"lyrics",s.id),lyDoc(d))};
 /* word timings from before the whole-song shift was measured are worked out again */
 const lyExact=L=>lyHasW(L.synced)&&/ 2$/.test(L.source);
 const lyMine=s=>isMod()||s.ownerId==me.uid;
